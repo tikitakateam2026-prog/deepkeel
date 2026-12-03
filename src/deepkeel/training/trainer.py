@@ -157,9 +157,11 @@ class Trainer:
 
     @classmethod
     def from_config(cls, cfg: TrainerConfig, task: Any, **kwargs: Any) -> Trainer:
+        """Build from the ``trainer`` config section. Keyword arguments override it
+        (for example an already set-up ``strategy`` object)."""
         values = cfg.model_dump()
-        values.pop("nodes", None)
-        return cls(task, nodes=cfg.nodes, **values, **kwargs)
+        values.update(kwargs)
+        return cls(task, **values)
 
     # ------------------------------------------------------------------------------------ data
     def _loader(self, data: Any, train: bool) -> Any:

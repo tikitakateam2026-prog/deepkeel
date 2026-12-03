@@ -75,7 +75,7 @@ def run_training(cfg: ExperimentConfig) -> dict[str, Any]:
 
     task = TASKS.build(cfg.task)
     trainer = Trainer.from_config(
-        t, task, optim=cfg.optim, finetune=cfg.finetune, callbacks=build_callbacks(cfg.callbacks), logger=logger,
+        t, task, strategy=strategy, optim=cfg.optim, finetune=cfg.finetune, callbacks=build_callbacks(cfg.callbacks), logger=logger,
         output_dir=run_dir, keep_last=cfg.output.keep_last, num_workers=cfg.data.num_workers,
         pin_memory=cfg.data.pin_memory, collate_fn=preprocessor.collate, config=config_dict,
     )
