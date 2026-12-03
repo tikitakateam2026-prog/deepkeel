@@ -37,15 +37,17 @@ def test_overfit_one_batch(tmp_path):
 def test_resume_equals_uninterrupted(tmp_path):
     train, _ = _data()
     torch.manual_seed(0)
-    full = _trainer(tmp_path / "full", max_epochs=4, seed=1)
+    # A constant schedule: the interrupted run is configured for fewer epochs than the full one.
+    const = {"lr": 3e-3, "schedule": "constant"}
+    full = _trainer(tmp_path / "full", max_epochs=4, seed=1, optim=const)
     reference = full.fit(build_model(MODEL), train)
 
     torch.manual_seed(0)
-    first = _trainer(tmp_path / "split", max_epochs=2, seed=1)
+    first = _trainer(tmp_path / "split", max_epochs=2, seed=1, optim=const)
     first.fit(build_model(MODEL), train)
     # The second run has a fresh model and picks up the checkpoint of the first automatically.
     torch.manual_seed(123)
-    second = _trainer(tmp_path / "split", max_epochs=4, seed=1)
+    second = _trainer(tmp_path / "split", max_epochs=4, seed=1, optim=const)
     resumed = second.fit(build_model(MODEL), train)
     assert second.resumed_from is not None
     for (k, a), (_, b) in zip(reference.state_dict().items(), resumed.state_dict().items(), strict=True):
