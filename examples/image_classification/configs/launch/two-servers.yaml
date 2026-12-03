@@ -1,0 +1,11 @@
+# Two servers connected directly or through a switch. The first host is the master.
+#   deepkeel train configs/finetune.yaml --launch configs/launch/two-servers.yaml
+backend: ssh
+nodes: [10.0.0.1, 10.0.0.2]
+gpus_per_node: 8
+master_port: 29500
+workdir: /home/me/defect-detection
+python: /home/me/defect-detection/.venv/bin/python
+env:
+  NCCL_SOCKET_IFNAME: ens1f0     # the network card on the fast link
+  NCCL_DEBUG: WARN

@@ -1,0 +1,11 @@
+# LoRA on a vision transformer: the model stays frozen, small adapters learn. Needs deepkeel[peft].
+extends: finetune.yaml
+model:
+  backbone: {name: timm, model_name: vit_base_patch16_224.augreg_in21k, pretrained: true}
+  head: {name: linear, num_classes: 5}
+finetune:
+  method: lora
+  lora: {r: 16, lora_alpha: 32, lora_dropout: 0.05, target_modules: [qkv, proj], modules_to_save: [head]}
+  lr_multipliers: {}
+optim: {lr: 5.0e-4}
+output: {dir: runs/lora, register_model: null}

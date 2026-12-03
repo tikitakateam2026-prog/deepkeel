@@ -1,0 +1,2 @@
+backend: local
+gpus_per_node: 4

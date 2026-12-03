@@ -1,0 +1,46 @@
+"""Builds datasets for each split from the ``data`` section of a config."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from deepkeel.config.schema import DataConfig
+from deepkeel.core.registry import AUGMENTATIONS, DATASETS, PREPROCESSORS
+from deepkeel.data.sources import build_source
+
+
+def build_preprocessor(spec: dict[str, Any], **defaults: Any) -> Any:
+    spec = dict(spec)
+    spec.pop("from_pretrained", None)
+    for key, value in defaults.items():
+        spec.setdefault(key, value)
+    return PREPROCESSORS.build(spec)
+
+
+def build_augment(spec: dict[str, Any] | None, **defaults: Any) -> Any:
+    if not spec:
+        return None
+    spec = dict(spec)
+    for key, value in defaults.items():
+        spec.setdefault(key, value)
+    return AUGMENTATIONS.build(spec)
+
+
+def build_datasets(cfg: DataConfig, preprocessor: Any, augment: Any = None, strategy: Any = None,
+                   splits: tuple[str, ...] = ("train", "val")) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """Return ``({split: dataset}, source_description)``. Missing optional splits are skipped."""
+    source = build_source(cfg.source)
+    root: Path | None = source.prepare(strategy) if source is not None else None
+    datasets: dict[str, Any] = {}
+    for split in splits:
+        split_name = cfg.splits.get(split, split)
+        try:
+            datasets[split] = DATASETS.build(
+                cfg.dataset, root=root, split=split_name, preprocessor=preprocessor,
+                augment=augment if split == "train" else None,
+            )
+        except FileNotFoundError:
+            if split == "train":
+                raise
+    return datasets, (source.describe() if source is not None else None)

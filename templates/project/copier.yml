@@ -1,0 +1,20 @@
+# New project from this template (from a clone of the deepkeel repository):
+#   pip install copier
+#   copier copy path/to/deepkeel/templates/project my-project
+project_name:
+  type: str
+  help: Project name
+  default: my-model
+project_slug:
+  type: str
+  default: "{{ project_name | lower | replace(' ', '-') }}"
+package_name:
+  type: str
+  default: "{{ project_slug | replace('-', '_') }}"
+num_classes:
+  type: int
+  default: 2
+comet_workspace:
+  type: str
+  default: my-team
+_templates_suffix: .jinja

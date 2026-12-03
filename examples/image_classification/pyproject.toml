@@ -1,0 +1,5 @@
+[project]
+name = "defect-detection"
+version = "0.1.0"
+requires-python = ">=3.10"
+dependencies = ["deepkeel[vision,comet]>=0.1,<1", "pandas>=2"]
