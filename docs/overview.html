@@ -727,7 +727,7 @@ pipe(["part_0001.png", "part_0002.png"])
   <ol class="steps">
     <li><h4>Create the project from the template</h4><p>The layout, configs, and a smoke test are ready.</p>
 <script type="text/plain" class="code" data-lang="bash" data-title="terminal" data-owner="proj">
-copier copy gh:my-org/deepkeel-template my-project && cd my-project && uv sync
+copier copy path/to/deepkeel/templates/project my-project && cd my-project && uv sync
 </script></li>
     <li><h4>Write the dataset class</h4><p>Read the folder the data source prepared and return one sample as a dict. Skip this if a built-in reader fits your data.</p></li>
     <li><h4>Choose the model in config</h4><p>A pretrained backbone and a head, or your own registered network.</p></li>
