@@ -1,0 +1,9 @@
+# Start from your own registered model with more classes; the new head is reported and initialized.
+extends: finetune.yaml
+model:
+  backbone: {name: timm, model_name: convnext_tiny.fb_in22k, pretrained: false}
+  head: {name: defect_head, num_classes: 8}
+  init_from: comet://registry/my-team/defect-detector:1.3.0
+  strict: false
+task: {num_classes: 8, class_names: [ok, scratch, dent, crack, stain, chip, burn, bend]}
+output: {dir: runs/v2, register_model: defect-detector}

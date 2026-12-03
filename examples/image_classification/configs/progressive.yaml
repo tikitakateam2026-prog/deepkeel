@@ -1,0 +1,8 @@
+# Head first, then the backbone from epoch 3 with a small learning rate.
+extends: finetune.yaml
+finetune:
+  freeze: [backbone]
+  unfreeze_at_epoch: {backbone: 3}
+  unfreeze_lr_multiplier: 0.05
+  lr_multipliers: {}
+output: {dir: runs/progressive, register_model: null}
