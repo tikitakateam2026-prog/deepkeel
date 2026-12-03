@@ -3,7 +3,7 @@ extends: finetune.yaml
 data:
   preprocessor: {name: image, size: 128, mean: [0.41, 0.41, 0.41], std: [0.22, 0.22, 0.22]}
   augment: {name: image_strong_aug}
-model: {name: tiny_defect_cnn, num_classes: 5}
+model: {_replace: true, name: tiny_defect_cnn, num_classes: 5}
 finetune: {lr_multipliers: {}}
 optim: {lr: 1.0e-3, warmup_steps: 1000}
 trainer: {max_epochs: 120}
