@@ -90,8 +90,9 @@ def load_weights(model: nn.Module, uri: str | Path, strict: bool = True,
             report.mismatched.append(f"{key}: checkpoint {tuple(value.shape)} vs model {tuple(own[key].shape)}")
         else:
             filtered[key] = value
-    report.missing = [k for k in own if k not in filtered and not prefix or (k.startswith(prefix) and k not in filtered)]
-    report.missing = [k for k in report.missing if not any(m.startswith(k + ":") for m in report.mismatched)]
+    scope = [k for k in own if k.startswith(prefix)] if prefix else list(own)
+    mismatched_keys = {m.split(":", 1)[0] for m in report.mismatched}
+    report.missing = [k for k in scope if k not in filtered and k not in mismatched_keys]
     model.load_state_dict(filtered, strict=False)
     report.loaded = list(filtered)
 
