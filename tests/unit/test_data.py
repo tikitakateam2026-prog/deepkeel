@@ -1,0 +1,46 @@
+import pytest
+import torch
+
+from deepkeel.data import DataContractError, build_dataloader, validate_dataset
+from deepkeel.data.datasets import CSVTable, SyntheticClassification
+from deepkeel.data.preprocessing import IdentityPreprocessor, StandardizePreprocessor
+from deepkeel.storage.uri import parse_comet_uri
+
+
+def test_synthetic_dataset_follows_contract():
+    ds = SyntheticClassification(num_samples=32, in_features=4, num_classes=3)
+    validate_dataset(ds, num_classes=3)
+    batch = next(iter(build_dataloader(ds, 8, num_workers=0, collate_fn=IdentityPreprocessor().collate)))
+    assert batch["inputs"].shape == (8, 4)
+    assert batch["labels"].shape == (8,)
+
+
+def test_contract_errors_are_clear():
+    class Bad(torch.utils.data.Dataset):
+        def __len__(self):
+            return 2
+
+        def __getitem__(self, i):
+            return {"inputs": torch.zeros(2), "label": 0}
+
+    with pytest.raises(DataContractError, match="no key 'labels'"):
+        validate_dataset(Bad())
+
+
+def test_label_range_is_checked():
+    ds = SyntheticClassification(num_samples=16, in_features=4, num_classes=5)
+    with pytest.raises(DataContractError, match="outside"):
+        validate_dataset(ds, num_samples=16, num_classes=1)
+
+
+def test_csv_table(tmp_path):
+    (tmp_path / "train.csv").write_text("a,b,label\n1,2,0\n3,4,1\n")
+    ds = CSVTable(tmp_path, "train", StandardizePreprocessor(mean=[2, 3], std=[1, 1]))
+    assert torch.allclose(ds[0]["inputs"], torch.tensor([-1.0, -1.0]))
+    assert ds[1]["labels"] == 1
+
+
+def test_parse_comet_uri():
+    ref = parse_comet_uri("comet://registry/my-team/defect-detector:1.3.0")
+    assert (ref.kind, ref.workspace, ref.name, ref.version) == ("registry", "my-team", "defect-detector", "1.3.0")
+    assert parse_comet_uri("comet://my-team/defects").version is None
