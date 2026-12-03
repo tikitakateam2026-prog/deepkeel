@@ -32,7 +32,8 @@ class TimmBackbone(nn.Module):
             found = getattr(self.net, attr, None)
             if found is not None:
                 return list(found)
-        return []
+        # ResNet-style models name their stages layer1 ... layer4.
+        return [m for i in range(1, 6) if (m := getattr(self.net, f"layer{i}", None)) is not None]
 
     def preprocessor_defaults(self) -> dict[str, Any]:
         cfg = self.data_config
