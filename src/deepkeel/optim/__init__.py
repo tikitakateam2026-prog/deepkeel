@@ -14,7 +14,9 @@ from deepkeel.models.finetune import param_groups
 
 def build_optimizer(model: nn.Module, cfg: OptimConfig, finetune: FinetuneConfig | None = None) -> torch.optim.Optimizer:
     finetune = finetune or FinetuneConfig()
-    groups = param_groups(model, cfg.lr, cfg.weight_decay, finetune.lr_multipliers, finetune.no_decay_on_norm_and_bias)
+    pending = {name: finetune.unfreeze_lr_multiplier for name in finetune.unfreeze_at_epoch}
+    groups = param_groups(model, cfg.lr, cfg.weight_decay, finetune.lr_multipliers,
+                          finetune.no_decay_on_norm_and_bias, pending_unfreeze=pending)
     if cfg.name == "adamw":
         return torch.optim.AdamW(groups, lr=cfg.lr, betas=cfg.betas)
     if cfg.name == "adam":

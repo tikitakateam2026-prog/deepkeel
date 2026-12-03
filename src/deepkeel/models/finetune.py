@@ -94,13 +94,23 @@ def _match_prefix(name: str, prefixes: list[str]) -> str | None:
 
 def param_groups(model: nn.Module, base_lr: float, weight_decay: float,
                  lr_multipliers: dict[str, float] | None = None,
-                 no_decay_on_norm_and_bias: bool = True) -> list[dict[str, Any]]:
-    """Optimizer parameter groups from trainable parameters only."""
-    lr_multipliers = lr_multipliers or {}
+                 no_decay_on_norm_and_bias: bool = True,
+                 pending_unfreeze: dict[str, float] | None = None) -> list[dict[str, Any]]:
+    """Optimizer parameter groups from trainable parameters only.
+
+    ``pending_unfreeze`` maps module prefixes that are frozen now but will be unfrozen later to
+    their learning-rate multiplier. Their parameters are added already: they receive no gradients
+    while frozen, so the optimizer leaves them alone, and the optimizer layout stays identical
+    before and after unfreezing (which keeps checkpoints resumable).
+    """
+    lr_multipliers = dict(lr_multipliers or {})
+    pending = pending_unfreeze or {}
+    for prefix, mult in pending.items():
+        lr_multipliers.setdefault(prefix, mult)
     prefixes = list(lr_multipliers)
     groups: dict[tuple[str | None, bool], dict[str, Any]] = {}
     for name, p in unwrap(model).named_parameters():
-        if not p.requires_grad:
+        if not p.requires_grad and _match_prefix(name, list(pending)) is None:
             continue
         prefix = _match_prefix(name, prefixes)
         no_decay = no_decay_on_norm_and_bias and p.ndim <= 1
