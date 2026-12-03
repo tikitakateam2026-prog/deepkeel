@@ -47,7 +47,7 @@ class ModelCheckpoint(Callback):
             self.best, self.best_epoch = float(value), epoch
             trainer.save_checkpoint(best=True)
             log.info("New best %s = %.5f at epoch %d", self.monitor, value, epoch)
-        if (epoch + 1) % self.every == 0:
+        if (epoch + 1) % self.every == 0 or trainer.should_stop or epoch + 1 == trainer.max_epochs:
             trainer.save_checkpoint()
 
     def on_fit_end(self, trainer, model):
