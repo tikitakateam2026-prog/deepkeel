@@ -44,3 +44,15 @@ def test_extends(tmp_path):
 
     child.write_text(yaml.safe_dump({"extends": "base.yaml", **BASE}))
     assert load_config(child).trainer.max_epochs == 7
+
+
+def test_extends_replace_and_empty_dict(tmp_path):
+    import yaml
+
+    (tmp_path / "base.yaml").write_text(yaml.safe_dump({**BASE, "finetune": {"lr_multipliers": {"backbone": 0.1}}}))
+    child = tmp_path / "child.yaml"
+    child.write_text(yaml.safe_dump({"extends": "base.yaml", "finetune": {"lr_multipliers": {}},
+                                     "model": {"_replace": True, "name": "custom_net"}}))
+    cfg = load_config(child, import_project=False)
+    assert cfg.finetune.lr_multipliers == {}
+    assert cfg.model == {"name": "custom_net"}

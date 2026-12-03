@@ -1,0 +1,10 @@
+"""Runs two training and validation steps of the main config. Catches broken configs in seconds."""
+
+from deepkeel import load_config, run_training
+
+
+def test_finetune_config_runs(tmp_path):
+    cfg = load_config("configs/finetune.yaml", [
+        "trainer.fast_dev_run=true", "tracking.backend=local", f"output.dir={tmp_path}", "data.num_workers=0",
+    ])
+    run_training(cfg)

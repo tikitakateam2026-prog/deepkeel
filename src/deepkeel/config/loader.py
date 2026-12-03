@@ -40,14 +40,25 @@ def apply_overrides(raw: dict[str, Any], overrides: Iterable[str]) -> dict[str, 
 
 
 def _merge(base: dict[str, Any], extra: dict[str, Any]) -> dict[str, Any]:
+    """Deep-merge ``extra`` onto ``base``. Lists, scalars and empty dicts replace; a dict with
+    ``_replace: true`` replaces the whole section instead of merging into it."""
     out = dict(base)
     for k, v in extra.items():
-        out[k] = _merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+        if isinstance(v, dict) and v.get("_replace"):
+            out[k] = {kk: vv for kk, vv in v.items() if kk != "_replace"}
+        elif isinstance(v, dict) and v and isinstance(out.get(k), dict):
+            out[k] = _merge(out[k], v)
+        else:
+            out[k] = v
     return out
 
 
 def read_yaml(path: str | Path) -> dict[str, Any]:
-    """Read a YAML file. A top-level ``extends: other.yaml`` merges this file on top of another."""
+    """Read a YAML file. A top-level ``extends: other.yaml`` merges this file on top of another.
+
+    Use ``_replace: true`` inside a section to replace it rather than merge, for example to swap a
+    backbone-and-head model for a registered custom model.
+    """
     path = Path(path)
     if not path.exists():
         raise ConfigError(f"Config file not found: {path}")

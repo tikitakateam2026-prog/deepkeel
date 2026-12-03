@@ -1,0 +1,9 @@
+#   deepkeel train configs/finetune.yaml --launch configs/launch/slurm-4x8.yaml [--dry-run]
+backend: slurm
+nodes: 4
+gpus_per_node: 8
+partition: gpu
+time: "24:00:00"
+cpus_per_task: 64
+setup:
+  - source .venv/bin/activate

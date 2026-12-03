@@ -1,0 +1,6 @@
+# Frozen backbone: only the head learns. A fast baseline for very little data.
+extends: finetune.yaml
+finetune: {freeze: [backbone], lr_multipliers: {}}
+optim: {lr: 1.0e-3, weight_decay: 0.0}
+trainer: {max_epochs: 10}
+output: {dir: runs/linear-probe, register_model: null}

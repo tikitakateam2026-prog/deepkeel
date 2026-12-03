@@ -1,0 +1,27 @@
+# Runs anywhere in under a minute, on CPU or GPU, with no data to download:
+#   deepkeel train examples/quickstart/config.yaml
+data:
+  dataset: {name: synthetic_classification, num_samples: 2048, in_features: 32, num_classes: 4}
+  num_workers: 0
+
+model:
+  backbone: {name: mlp, in_features: 32, hidden: 128, depth: 2}
+  head: {name: linear, num_classes: 4}
+
+task: {name: classification, num_classes: 4, class_names: [north, east, south, west]}
+
+optim: {name: adamw, lr: 3.0e-3, weight_decay: 0.01, warmup_steps: 20, schedule: cosine}
+
+trainer:
+  precision: bf16-mixed
+  batch_size: 64
+  max_epochs: 10
+  log_every_n_steps: 20
+
+callbacks:
+  - {name: model_checkpoint, monitor: val/accuracy, mode: max}
+  - {name: early_stopping, monitor: val/accuracy, mode: max, patience: 3}
+  - {name: print_metrics}
+
+tracking: {backend: local}
+output: {dir: runs/quickstart}

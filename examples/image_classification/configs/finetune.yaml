@@ -1,0 +1,41 @@
+# Fine-tune a pretrained ConvNeXt; the backbone learns 10x slower than the new head.
+#   deepkeel train configs/finetune.yaml
+imports: [my_project.data, my_project.models]
+
+data:
+  source: {type: comet_artifact, workspace: my-team, name: defects-dataset, version: 2.1.0}
+  dataset: {name: defects}
+  preprocessor: {name: image, from_pretrained: true}     # size and normalization from the weights
+  augment: {name: image_light_aug}                       # training only
+  num_workers: 8
+
+model:
+  backbone: {name: timm, model_name: convnext_tiny.fb_in22k, pretrained: true, drop_path_rate: 0.1}
+  head: {name: defect_head, num_classes: 5}
+
+task:
+  name: classification
+  num_classes: 5
+  label_smoothing: 0.1
+  class_names: [ok, scratch, dent, crack, stain]
+
+optim: {name: adamw, lr: 3.0e-4, weight_decay: 0.05, warmup_steps: 500, schedule: cosine}
+
+finetune:
+  lr_multipliers: {backbone: 0.1}
+
+trainer:
+  strategy: auto            # ddp when devices > 1
+  devices: 4
+  precision: bf16-mixed
+  batch_size: 64            # per GPU: 256 in total
+  max_epochs: 30
+  grad_clip: 1.0
+
+callbacks:
+  - {name: model_checkpoint, monitor: val/accuracy, mode: max}
+  - {name: early_stopping, monitor: val/accuracy, mode: max, patience: 5}
+  - {name: ema, decay: 0.9998}
+
+tracking: {backend: comet, workspace: my-team, project: defect-detection, tags: [convnext, finetune]}
+output: {dir: runs/convnext-finetune, register_model: defect-detector}

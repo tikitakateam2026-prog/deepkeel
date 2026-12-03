@@ -1,0 +1,24 @@
+imports: [{{ package_name }}.data]
+
+data:
+  source: {type: comet_artifact, workspace: {{ comet_workspace }}, name: {{ project_slug }}-dataset, version: 1.0.0}
+  dataset: {name: {{ package_name }}}
+  preprocessor: {name: image, from_pretrained: true}
+  augment: {name: image_light_aug}
+
+model:
+  backbone: {name: timm, model_name: convnext_tiny.fb_in22k, pretrained: true}
+  head: {name: linear, num_classes: {{ num_classes }}}
+
+task: {name: classification, num_classes: {{ num_classes }}}
+finetune: {lr_multipliers: {backbone: 0.1}}
+optim: {lr: 3.0e-4, weight_decay: 0.05, warmup_steps: 500}
+
+trainer: {devices: 1, precision: bf16-mixed, batch_size: 32, max_epochs: 20}
+
+callbacks:
+  - {name: model_checkpoint, monitor: val/accuracy, mode: max}
+  - {name: early_stopping, monitor: val/accuracy, mode: max, patience: 5}
+
+tracking: {backend: comet, workspace: {{ comet_workspace }}, project: {{ project_slug }}}
+output: {dir: runs/finetune}

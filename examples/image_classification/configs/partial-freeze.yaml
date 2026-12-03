@@ -1,0 +1,6 @@
+# Freeze the early, generic stages. `deepkeel describe-model configs/finetune.yaml` lists the names.
+extends: finetune.yaml
+finetune:
+  freeze: [backbone.net.stem, backbone.net.stages.0, backbone.net.stages.1]
+  lr_multipliers: {backbone: 0.1}
+output: {dir: runs/partial-freeze, register_model: null}
