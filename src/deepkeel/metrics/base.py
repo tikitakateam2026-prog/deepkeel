@@ -29,10 +29,8 @@ class CountMetric:
             self._state[name] = self._state[name] + torch.as_tensor(value, dtype=torch.float64).detach().cpu()
 
     def _synced(self) -> dict[str, torch.Tensor]:
+        """Counters summed over all processes (one collective call for all of them)."""
         names = list(self._state)
-        flat = torch.stack([self._state[n].reshape(()) if self._state[n].numel() == 1 else self._state[n].sum()
-                            for n in names]) if all(self._state[n].numel() == 1 for n in names) else None
-        if flat is not None:
-            flat = all_reduce(flat.to(reduction_device()), "sum").cpu()
-            return {n: flat[i] for i, n in enumerate(names)}
-        return {n: all_reduce(t.clone().to(reduction_device()), "sum").cpu() for n, t in self._state.items()}
+        flat = torch.stack([self._state[n].reshape(()) for n in names]).to(reduction_device())
+        flat = all_reduce(flat, "sum").cpu()
+        return {n: flat[i] for i, n in enumerate(names)}
