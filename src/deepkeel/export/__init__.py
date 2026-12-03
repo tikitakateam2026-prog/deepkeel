@@ -32,12 +32,19 @@ class _TensorWrapper(nn.Module):
         return tuple(out[k] for k in self.output_keys)
 
 
-def export_onnx(pipeline: Pipeline | str, output_dir: str | Path, example_inputs: list[Any],
-                opset: int = 17, verify: bool = True, atol: float = 1e-3, dynamo: bool = False) -> Path:
+def export_onnx(pipeline: Pipeline | str, output_dir: str | Path, example_inputs: list[Any] | None = None,
+                input_shape: tuple[int, ...] | None = None, opset: int = 17, verify: bool = True,
+                atol: float = 1e-3, dynamo: bool = False) -> Path:
+    """Export with either real ``example_inputs`` (preprocessed by the pipeline) or a random
+    tensor of ``input_shape`` (one sample, without the batch dimension)."""
     pipe = Pipeline.load(pipeline, device="cpu") if isinstance(pipeline, (str, Path)) else pipeline
     model = pipe.model.float().cpu().eval()
-    batch = pipe.preprocessor.collate([pipe.preprocessor(x) for x in example_inputs])
-    x = batch["inputs"].float()
+    if example_inputs:
+        x = pipe.preprocessor.collate([pipe.preprocessor(e) for e in example_inputs])["inputs"].float()
+    elif input_shape:
+        x = torch.randn(2, *input_shape)
+    else:
+        raise ValueError("Pass example_inputs or input_shape")
     with torch.inference_mode():
         reference = model({"inputs": x})
     keys = [k for k, v in reference.items() if isinstance(v, torch.Tensor)]
