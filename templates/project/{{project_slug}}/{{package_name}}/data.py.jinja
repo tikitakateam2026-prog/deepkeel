@@ -1,0 +1,19 @@
+"""The dataset: read the folder your data source prepared and return dict samples."""
+
+from pathlib import Path
+
+from deepkeel import DATASETS, BaseDataset
+
+
+@DATASETS.register("{{ package_name }}")
+class ProjectDataset(BaseDataset):
+    def __init__(self, root: Path, split: str, preprocessor, augment=None):
+        super().__init__(root, split, preprocessor, augment)
+        self.items = []  # TODO: list of (input, label) for this split, e.g. read root / f"{split}.csv"
+
+    def __len__(self) -> int:
+        return len(self.items)
+
+    def __getitem__(self, i: int) -> dict:
+        raw, label = self.items[i]
+        return self.make_sample(raw, label)

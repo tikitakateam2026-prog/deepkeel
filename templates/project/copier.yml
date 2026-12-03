@@ -1,0 +1,20 @@
+# New project from this template:
+#   pip install copier
+#   copier copy gh:tikitakateam2026-prog/deepkeel --vcs-ref main --subdirectory templates/project my-project
+project_name:
+  type: str
+  help: Project name
+  default: my-model
+project_slug:
+  type: str
+  default: "{{ project_name | lower | replace(' ', '-') }}"
+package_name:
+  type: str
+  default: "{{ project_slug | replace('-', '_') }}"
+num_classes:
+  type: int
+  default: 2
+comet_workspace:
+  type: str
+  default: my-team
+_subdirectory: .
