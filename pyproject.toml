@@ -1,0 +1,86 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "deepkeel"
+dynamic = ["version"]
+description = "A general deep learning training and inference infrastructure: the base every model project is built on."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Proprietary" }
+authors = [{ name = "tikitakateam" }]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Operating System :: POSIX :: Linux",
+  "Operating System :: Microsoft :: Windows",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+# Ranges, not pins: projects that depend on deepkeel must be able to resolve their own versions.
+dependencies = [
+  "torch>=2.6,<3",
+  "numpy>=1.24",
+  "pydantic>=2.5,<3",
+  "pyyaml>=6",
+  "safetensors>=0.4",
+  "fsspec>=2024.2",
+  "typer>=0.12",
+]
+
+[project.optional-dependencies]
+vision = ["torchvision>=0.21", "timm>=1.0", "pillow>=10"]
+nlp = ["transformers>=4.44", "tokenizers>=0.19"]
+audio = ["torchaudio>=2.6"]
+comet = ["comet_ml>=3.47"]
+peft = ["peft>=0.12"]
+export = ["onnx>=1.16", "onnxruntime>=1.18"]
+serve = ["fastapi>=0.110", "uvicorn>=0.29"]
+tune = ["optuna>=3.6"]
+s3 = ["s3fs>=2024.2"]
+all = ["deepkeel[vision,nlp,audio,comet,peft,export,serve,tune,s3]"]
+dev = ["pytest>=8", "pytest-timeout>=2.3", "ruff>=0.6", "mypy>=1.10", "pre-commit>=3.7"]
+
+[project.scripts]
+deepkeel = "deepkeel.cli.main:main"
+
+# Domain plugins register their components through this entry point group.
+# Other packages (e.g. a team's private domain package) can add their own entries.
+[project.entry-points."deepkeel.plugins"]
+vision = "deepkeel.vision:register"
+
+[tool.hatch.version]
+path = "src/deepkeel/__about__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/deepkeel"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+  "distributed: multi-process tests (gloo on CPU)",
+  "vision: needs the vision extra",
+  "slow: longer end-to-end tests",
+]
+timeout = 300
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "TID"]
+ignore = ["E501", "B008"]
+
+# The core must never import domain plugins or vendor SDKs directly.
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"timm".msg = "Domain dependency: only deepkeel.vision may import timm."
+"transformers".msg = "Domain dependency: only domain plugins may import transformers."
+
+[tool.ruff.lint.per-file-ignores]
+"src/deepkeel/vision/**" = ["TID251"]
+"tests/**" = ["TID251"]
+
+[tool.mypy]
+python_version = "3.10"
+ignore_missing_imports = true

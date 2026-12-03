@@ -1,0 +1,12 @@
+# Everything needed to develop and test deepkeel.
+-r requirements.txt
+-r requirements-vision.txt
+comet_ml>=3.47
+peft>=0.12
+onnx>=1.16
+onnxruntime>=1.18
+pytest>=8
+pytest-timeout>=2.3
+ruff>=0.6
+mypy>=1.10
+pre-commit>=3.7

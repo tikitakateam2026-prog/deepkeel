@@ -1,0 +1,11 @@
+# Training image: pinned CUDA + PyTorch, deepkeel installed with the common extras.
+FROM pytorch/pytorch:2.6.0-cuda12.4-cudnn9-runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+WORKDIR /opt/deepkeel
+COPY pyproject.toml README.md ./
+COPY src ./src
+RUN pip install --no-cache-dir ".[vision,comet,peft]"
+
+WORKDIR /workspace
+ENTRYPOINT ["deepkeel"]

@@ -1,0 +1,25 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.env
+.idea/
+.vscode/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+# training outputs
+runs/
+outputs/
+checkpoints/
+*.pt
+*.safetensors
+*.onnx
+wandb/
+.cometml-runs/

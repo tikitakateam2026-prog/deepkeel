@@ -1,0 +1,11 @@
+# Serving image: only what inference needs (no training extras).
+FROM pytorch/pytorch:2.6.0-cuda12.4-cudnn9-runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+WORKDIR /opt/deepkeel
+COPY pyproject.toml README.md ./
+COPY src ./src
+RUN pip install --no-cache-dir ".[vision,comet,serve]"
+
+EXPOSE 8080
+ENTRYPOINT ["deepkeel", "serve"]

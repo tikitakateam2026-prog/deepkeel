@@ -1,0 +1,9 @@
+# Core runtime dependencies of deepkeel (same ranges as pyproject.toml).
+# Install the library itself with:  pip install -e .   or   pip install "deepkeel[vision,comet]"
+torch>=2.6,<3
+numpy>=1.24
+pydantic>=2.5,<3
+pyyaml>=6
+safetensors>=0.4
+fsspec>=2024.2
+typer>=0.12
