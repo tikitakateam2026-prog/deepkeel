@@ -4,6 +4,11 @@ All notable changes are documented here. The project follows [Semantic Versionin
 
 ## [Unreleased]
 
+### Changed
+- **Breaking:** components no longer use `__call__`; each has an explicitly named method.
+  Preprocessors implement `preprocess(raw)`, postprocessors `postprocess(outputs, batch)`,
+  augmentations `augment(sample)`, and a pipeline runs with `pipeline.predict(inputs)`.
+
 ## [0.1.0] - 2026-12-03
 
 First release: the core of the infrastructure, with the vision plugin.

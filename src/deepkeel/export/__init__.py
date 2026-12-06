@@ -40,7 +40,7 @@ def export_onnx(pipeline: Pipeline | str, output_dir: str | Path, example_inputs
     pipe = Pipeline.load(pipeline, device="cpu") if isinstance(pipeline, (str, Path)) else pipeline
     model = pipe.model.float().cpu().eval()
     if example_inputs:
-        x = pipe.preprocessor.collate([pipe.preprocessor(e) for e in example_inputs])["inputs"].float()
+        x = pipe.preprocessor.collate([pipe.preprocessor.preprocess(e) for e in example_inputs])["inputs"].float()
     elif input_shape:
         x = torch.randn(2, *input_shape)
     else:

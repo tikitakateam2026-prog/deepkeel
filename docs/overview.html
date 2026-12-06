@@ -686,7 +686,7 @@ deepkeel train configs/finetune.yaml --launch configs/launch/slurm-4x8.yaml   # 
 from deepkeel import Pipeline
 
 pipe = Pipeline.load("comet://registry/my-team/defect-detector:1.3.0")
-pipe(["part_0001.png", "part_0002.png"])
+pipe.predict(["part_0001.png", "part_0002.png"])
 # [{"label": "scratch", "score": 0.94}, {"label": "ok", "score": 0.99}]
 </script>
   <div class="flow">

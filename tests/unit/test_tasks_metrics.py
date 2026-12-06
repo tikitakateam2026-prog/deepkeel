@@ -33,7 +33,7 @@ def test_task_step_and_postprocessor():
     loss = task.training_step(model, {"labels": torch.tensor([1])})["loss"]
     assert loss.item() < 0.1
     post = ClassificationPostprocessor(**task.default_postprocessor() | {"top_k": 2})
-    result = post({"logits": torch.tensor([[0.0, 5.0, 0.0]])})[0]
+    result = post.postprocess({"logits": torch.tensor([[0.0, 5.0, 0.0]])})[0]
     assert result["label"] == "b" and len(result["top_k"]) == 2
 
 

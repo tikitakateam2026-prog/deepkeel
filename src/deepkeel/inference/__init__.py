@@ -36,7 +36,7 @@ def predict(pipeline: Pipeline | str, inputs: list[Any], output: str | Path, bat
     with open(out, "w", encoding="utf-8") as f:
         for start in range(0, len(mine), batch_size):
             chunk = mine[start:start + batch_size]
-            for item, pred in zip(chunk, pipe(chunk, batch_size=batch_size), strict=True):
+            for item, pred in zip(chunk, pipe.predict(chunk, batch_size=batch_size), strict=True):
                 f.write(json.dumps({"input": str(item), **pred}, default=str) + "\n")
     log.info("Wrote %d predictions to %s", len(mine), out)
     return out

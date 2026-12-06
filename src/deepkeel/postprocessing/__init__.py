@@ -19,7 +19,7 @@ class ClassificationPostprocessor:
     def _name(self, i: int) -> Any:
         return self.class_names[i] if self.class_names else i
 
-    def __call__(self, outputs: dict[str, torch.Tensor], batch: Any = None) -> list[dict[str, Any]]:
+    def postprocess(self, outputs: dict[str, torch.Tensor], batch: Any = None) -> list[dict[str, Any]]:
         probs = torch.softmax(output_logits(outputs).float() / self.temperature, dim=-1)
         scores, idx = probs.topk(min(self.top_k, probs.shape[-1]), dim=-1)
         results = []
@@ -39,7 +39,7 @@ class MultiLabelPostprocessor:
     def __init__(self, label_names: list[str] | None = None, threshold: float = 0.5):
         self.label_names, self.threshold = label_names, threshold
 
-    def __call__(self, outputs: dict[str, torch.Tensor], batch: Any = None) -> list[dict[str, Any]]:
+    def postprocess(self, outputs: dict[str, torch.Tensor], batch: Any = None) -> list[dict[str, Any]]:
         probs = output_logits(outputs).float().sigmoid()
         names = self.label_names or list(range(probs.shape[-1]))
         return [{"labels": [n for n, p in zip(names, row, strict=True) if p >= self.threshold],
@@ -51,7 +51,7 @@ class MultiLabelPostprocessor:
 
 @POSTPROCESSORS.register("regression")
 class RegressionPostprocessor:
-    def __call__(self, outputs: dict[str, torch.Tensor], batch: Any = None) -> list[dict[str, Any]]:
+    def postprocess(self, outputs: dict[str, torch.Tensor], batch: Any = None) -> list[dict[str, Any]]:
         values = output_logits(outputs).float()
         return [{"value": v} for v in values.reshape(values.shape[0], -1).squeeze(-1).tolist()]
 
@@ -63,7 +63,7 @@ class RegressionPostprocessor:
 class RawPostprocessor:
     """Returns model outputs as Python lists. Useful for embeddings or custom consumers."""
 
-    def __call__(self, outputs: dict[str, torch.Tensor], batch: Any = None) -> list[dict[str, Any]]:
+    def postprocess(self, outputs: dict[str, torch.Tensor], batch: Any = None) -> list[dict[str, Any]]:
         n = next(iter(outputs.values())).shape[0]
         return [{k: v[i].float().tolist() for k, v in outputs.items()} for i in range(n)]
 
