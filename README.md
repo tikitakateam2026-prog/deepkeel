@@ -94,6 +94,29 @@ and returns dict samples with at least `inputs` and `labels`. Deterministic prep
 given preprocessor (it is saved in the pipeline, so serving matches training); augmentation is for
 training only. The contract is checked on a few samples before training starts.
 
+### Custom components
+
+Preprocessors, postprocessors, metrics, tasks, data sources, and experiment loggers inherit the base
+classes exported by `deepkeel`: `Preprocessor`, `Postprocessor`, `Metric`, `Task`, `DataSource`, and
+`ExperimentLogger`. A class that leaves out a required method fails when it is built, before training
+starts; optional methods have defaults.
+
+```python
+import torch
+from deepkeel import PREPROCESSORS, Preprocessor
+
+@PREPROCESSORS.register("scale")
+class Scale(Preprocessor):
+    def __init__(self, factor: float = 1.0):
+        self.factor = factor
+
+    def preprocess(self, raw):
+        return {"inputs": torch.as_tensor(raw, dtype=torch.float32) * self.factor}
+
+    def state_dict(self):  # the constructor arguments, saved with the pipeline
+        return {"factor": self.factor}
+```
+
 ## Commands
 
 | Command | What it does |

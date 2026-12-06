@@ -7,12 +7,13 @@ from typing import Any
 
 import torch
 
+from deepkeel.core.interfaces import Postprocessor
 from deepkeel.core.registry import POSTPROCESSORS
 from deepkeel.models.composite import output_logits
 
 
 @POSTPROCESSORS.register("classification")
-class ClassificationPostprocessor:
+class ClassificationPostprocessor(Postprocessor):
     def __init__(self, class_names: list[str] | None = None, top_k: int = 1, temperature: float = 1.0):
         self.class_names, self.top_k, self.temperature = class_names, top_k, temperature
 
@@ -35,7 +36,7 @@ class ClassificationPostprocessor:
 
 
 @POSTPROCESSORS.register("multilabel")
-class MultiLabelPostprocessor:
+class MultiLabelPostprocessor(Postprocessor):
     def __init__(self, label_names: list[str] | None = None, threshold: float = 0.5):
         self.label_names, self.threshold = label_names, threshold
 
@@ -50,7 +51,7 @@ class MultiLabelPostprocessor:
 
 
 @POSTPROCESSORS.register("regression")
-class RegressionPostprocessor:
+class RegressionPostprocessor(Postprocessor):
     def postprocess(self, outputs: dict[str, torch.Tensor], batch: Any = None) -> list[dict[str, Any]]:
         values = output_logits(outputs).float()
         return [{"value": v} for v in values.reshape(values.shape[0], -1).squeeze(-1).tolist()]
@@ -60,7 +61,7 @@ class RegressionPostprocessor:
 
 
 @POSTPROCESSORS.register("raw")
-class RawPostprocessor:
+class RawPostprocessor(Postprocessor):
     """Returns model outputs as Python lists. Useful for embeddings or custom consumers."""
 
     def postprocess(self, outputs: dict[str, torch.Tensor], batch: Any = None) -> list[dict[str, Any]]:

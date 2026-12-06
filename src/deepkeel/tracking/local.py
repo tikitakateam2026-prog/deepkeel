@@ -10,12 +10,13 @@ from typing import Any
 
 import yaml
 
+from deepkeel.core.interfaces import ExperimentLogger
 from deepkeel.core.registry import LOGGERS
 from deepkeel.utils.misc import flatten_dict
 
 
 @LOGGERS.register("local")
-class LocalLogger:
+class LocalLogger(ExperimentLogger):
     def __init__(self, run_dir: str | Path, experiment_key: str | None = None, **_: Any):
         self.dir = Path(run_dir) / "tracking"
         self.dir.mkdir(parents=True, exist_ok=True)
@@ -47,6 +48,3 @@ class LocalLogger:
 
     def log_pipeline(self, path: Path, name: str, register_as: str | None = None) -> None:
         self._write("pipeline.json", {"path": str(path), "name": name, "registered_as": register_as})
-
-    def finish(self) -> None:
-        pass

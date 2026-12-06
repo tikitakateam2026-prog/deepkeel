@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from deepkeel.core.interfaces import DataSource
 from deepkeel.core.registry import DATA_SOURCES
 from deepkeel.storage.uri import CometURI, resolve
 from deepkeel.utils.logging import get_logger
@@ -26,7 +27,7 @@ def _barrier(strategy: Any) -> None:
 
 
 @DATA_SOURCES.register("local")
-class LocalSource:
+class LocalSource(DataSource):
     """A folder that is already on disk (local, NFS, or a mounted share)."""
 
     def __init__(self, path: str):
@@ -42,7 +43,7 @@ class LocalSource:
 
 
 @DATA_SOURCES.register("uri")
-class URISource:
+class URISource(DataSource):
     """Any fsspec URI (s3://, gs://, https://), downloaded into the cache."""
 
     def __init__(self, uri: str):
@@ -59,7 +60,7 @@ class URISource:
 
 
 @DATA_SOURCES.register("comet_artifact")
-class CometArtifactSource:
+class CometArtifactSource(DataSource):
     """A versioned Comet artifact. Pin ``version`` for experiments you want to reproduce."""
 
     def __init__(self, workspace: str, name: str, version: str | None = None, alias: str | None = None):
@@ -79,7 +80,7 @@ class CometArtifactSource:
         return {"source": "comet", "workspace": self.ref.workspace, "name": self.ref.name, "version": self.ref.version}
 
 
-def build_source(spec: dict[str, Any] | None) -> Any:
+def build_source(spec: dict[str, Any] | None) -> DataSource | None:
     if spec is None:
         return None
     spec = dict(spec)

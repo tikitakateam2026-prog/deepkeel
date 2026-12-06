@@ -28,6 +28,7 @@ from torch.utils.data import DataLoader
 
 from deepkeel.__about__ import __version__
 from deepkeel.config.schema import FinetuneConfig, OptimConfig, TrainerConfig
+from deepkeel.core.interfaces import ExperimentLogger, Task
 from deepkeel.data.loaders import build_dataloader
 from deepkeel.models.composite import model_blocks
 from deepkeel.models.finetune import apply_finetune, set_frozen_norm_eval, unwrap
@@ -80,7 +81,7 @@ class _CachedBatches:
 class Trainer:
     def __init__(
         self,
-        task: Any,
+        task: Task,
         *,
         strategy: str | Strategy = "auto",
         devices: int = 1,
@@ -98,7 +99,7 @@ class Trainer:
         optim: OptimConfig | dict[str, Any] | None = None,
         finetune: FinetuneConfig | dict[str, Any] | None = None,
         callbacks: list[Callback] | None = None,
-        logger: Any = None,
+        logger: ExperimentLogger | None = None,
         output_dir: str | Path = "runs/default",
         keep_last: int = 3,
         resume_from: str | None = "auto",
@@ -156,7 +157,7 @@ class Trainer:
         self._val_loader: Any = None
 
     @classmethod
-    def from_config(cls, cfg: TrainerConfig, task: Any, **kwargs: Any) -> Trainer:
+    def from_config(cls, cfg: TrainerConfig, task: Task, **kwargs: Any) -> Trainer:
         """Build from the ``trainer`` config section. Keyword arguments override it
         (for example an already set-up ``strategy`` object)."""
         values = cfg.model_dump()
@@ -182,7 +183,7 @@ class Trainer:
             sampler.set_epoch(epoch)
 
     # ------------------------------------------------------------------------------------ fit
-    def _effective_logger(self) -> Any:
+    def _effective_logger(self) -> ExperimentLogger:
         if self.logger is None or not self.strategy.is_main_process:
             return NoOpLogger()
         return self.logger

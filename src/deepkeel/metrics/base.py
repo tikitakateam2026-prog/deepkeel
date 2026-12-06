@@ -10,10 +10,11 @@ from typing import Any
 
 import torch
 
+from deepkeel.core.interfaces import Metric
 from deepkeel.utils.distributed import all_reduce, reduction_device
 
 
-class CountMetric:
+class CountMetric(Metric):
     """Base for metrics that are a function of summed counters. Subclasses define ``_names``."""
 
     _names: tuple[str, ...] = ()
