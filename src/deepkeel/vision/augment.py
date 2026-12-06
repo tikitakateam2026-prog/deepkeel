@@ -18,7 +18,7 @@ class _TensorAugment:
     def __init__(self, transform: Any):
         self.transform = transform
 
-    def __call__(self, sample: dict[str, Any]) -> dict[str, Any]:
+    def augment(self, sample: dict[str, Any]) -> dict[str, Any]:
         sample[INPUTS] = self.transform(sample[INPUTS])
         return sample
 

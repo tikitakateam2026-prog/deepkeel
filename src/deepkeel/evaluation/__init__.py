@@ -36,7 +36,7 @@ def evaluate(pipeline: Pipeline, dataset: Any, task: Any, batch_size: int = 64, 
             loss_sum += float(task.compute_loss(outputs, batch)) * n
             count += n
             if writer and pipeline.postprocessor is not None:
-                for pred, label in zip(pipeline.postprocessor(outputs, batch), batch["labels"].tolist(), strict=True):
+                for pred, label in zip(pipeline.postprocessor.postprocess(outputs, batch), batch["labels"].tolist(), strict=True):
                     writer.write(json.dumps({**pred, "target": label}, default=str) + "\n")
     finally:
         if writer:

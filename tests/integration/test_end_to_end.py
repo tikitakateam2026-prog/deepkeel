@@ -23,7 +23,7 @@ def test_train_save_load_predict(tmp_path):
     assert result["metrics"]["val/accuracy"] > 0.5
 
     pipe = Pipeline.load(result["pipeline"], device="cpu")
-    preds = pipe([torch.randn(8) for _ in range(5)])
+    preds = pipe.predict([torch.randn(8) for _ in range(5)])
     assert len(preds) == 5 and preds[0]["label"] in {"a", "b", "c"}
     assert 0.0 <= preds[0]["score"] <= 1.0
 
@@ -40,7 +40,7 @@ def test_train_serve_parity(tmp_path):
     pipe = Pipeline.load(result["pipeline"], device="cpu")
     x = torch.randn(4, 8)
     direct = pipe.model({"inputs": x})["logits"]
-    via_pipeline = torch.stack([torch.tensor([p["score"] for p in pipe(list(x))])])
+    via_pipeline = torch.stack([torch.tensor([p["score"] for p in pipe.predict(list(x))])])
     assert torch.allclose(torch.softmax(direct, -1).max(-1).values, via_pipeline[0], atol=1e-6)
 
 

@@ -30,9 +30,9 @@ class BaseDataset(torch.utils.data.Dataset):
         self.split, self.pre, self.augment = split, preprocessor, augment
 
     def make_sample(self, raw: Any, label: Any = None) -> dict[str, Any]:
-        sample = self.pre(raw)
+        sample = self.pre.preprocess(raw)
         if self.augment is not None:
-            sample = self.augment(sample)
+            sample = self.augment.augment(sample)
         if label is not None:
             sample[LABELS] = label
         return sample

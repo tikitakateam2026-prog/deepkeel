@@ -27,7 +27,7 @@ def _make_folder(root, classes=("ok", "scratch"), n=3):
 def test_preprocessor_is_deterministic_and_rebuildable():
     pre = ImagePreprocessor(size=32)
     img = Image.fromarray(np.random.randint(0, 255, (40, 50, 3), dtype=np.uint8))
-    a, b = pre(img)["inputs"], ImagePreprocessor(**pre.state_dict())(img)["inputs"]
+    a, b = pre.preprocess(img)["inputs"], ImagePreprocessor(**pre.state_dict()).preprocess(img)["inputs"]
     assert a.shape == (3, 32, 32) and torch.equal(a, b)
 
 

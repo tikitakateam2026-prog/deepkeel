@@ -36,7 +36,7 @@ def main() -> None:
     pipeline = Pipeline(pre, model, ClassificationPostprocessor(class_names=["n", "e", "s", "w"]),
                         metadata={"model": model_cfg})
     pipeline.save("runs/python-api/pipeline")
-    print(Pipeline.load("runs/python-api/pipeline")([torch.randn(32) for _ in range(3)]))
+    print(Pipeline.load("runs/python-api/pipeline").predict([torch.randn(32) for _ in range(3)]))
 
 
 if __name__ == "__main__":  # required for DataLoader workers on Windows

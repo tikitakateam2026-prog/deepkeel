@@ -57,7 +57,7 @@ class ImagePreprocessor:
             T.Normalize(self.mean, self.std),
         ])
 
-    def __call__(self, raw: Any) -> dict[str, torch.Tensor]:
+    def preprocess(self, raw: Any) -> dict[str, torch.Tensor]:
         return {INPUTS: self.transform(load_image(raw, self.mode))}
 
     def collate(self, samples: list[dict[str, Any]]) -> dict[str, Any]:

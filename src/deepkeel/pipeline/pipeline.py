@@ -10,7 +10,7 @@ to run a trained model and training and production cannot drift apart. A saved p
 It loads the same way from disk, S3, or the Comet Model Registry::
 
     pipe = Pipeline.load("comet://registry/my-team/defect-detector:1.3.0")
-    pipe(["part_0001.png", "part_0002.png"])
+    pipe.predict(["part_0001.png", "part_0002.png"])
 """
 
 from __future__ import annotations
@@ -71,18 +71,18 @@ class Pipeline:
                 return self.model(batch)
         return self.model(batch)
 
-    def __call__(self, raw_inputs: Sequence[Any] | Any, batch_size: int = 32) -> list[Any]:
+    def predict(self, raw_inputs: Sequence[Any] | Any, batch_size: int = 32) -> list[Any]:
         single = not isinstance(raw_inputs, (list, tuple))
         items = [raw_inputs] if single else list(raw_inputs)
         results: list[Any] = []
         for start in range(0, len(items), batch_size):
             chunk = items[start:start + batch_size]
-            batch = self.preprocessor.collate([self.preprocessor(x) for x in chunk])
+            batch = self.preprocessor.collate([self.preprocessor.preprocess(x) for x in chunk])
             outputs = self.forward_batch(batch)
             if self.postprocessor is None:
                 results.extend({k: v[i].float().cpu() for k, v in outputs.items()} for i in range(len(chunk)))
             else:
-                results.extend(self.postprocessor(outputs, batch))
+                results.extend(self.postprocessor.postprocess(outputs, batch))
         return results[0] if single else results
 
     # persistence -------------------------------------------------------------------------

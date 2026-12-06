@@ -23,7 +23,7 @@ def _to_tensor(x: Any) -> torch.Tensor:
 class IdentityPreprocessor:
     """Passes tensors through. Raw arrays become float tensors under ``inputs``."""
 
-    def __call__(self, raw: Any) -> Sample:
+    def preprocess(self, raw: Any) -> Sample:
         if isinstance(raw, Mapping):
             return dict(raw)
         return {INPUTS: _to_tensor(raw)}
@@ -44,8 +44,8 @@ class StandardizePreprocessor(IdentityPreprocessor):
         self._mean = torch.as_tensor(mean, dtype=torch.float32)
         self._std = torch.as_tensor(std, dtype=torch.float32)
 
-    def __call__(self, raw: Any) -> Sample:
-        sample = super().__call__(raw)
+    def preprocess(self, raw: Any) -> Sample:
+        sample = super().preprocess(raw)
         sample[INPUTS] = (sample[INPUTS].float() - self._mean) / self._std
         return sample
 

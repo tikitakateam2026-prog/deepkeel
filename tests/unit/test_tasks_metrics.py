@@ -2,6 +2,7 @@ import pytest
 import torch
 
 from deepkeel.config.schema import OptimConfig
+from deepkeel.core.registry import POSTPROCESSORS
 from deepkeel.metrics import Accuracy, PerClassMetrics
 from deepkeel.optim import lr_factor
 from deepkeel.postprocessing import ClassificationPostprocessor
@@ -32,8 +33,9 @@ def test_task_step_and_postprocessor():
     model.forward = lambda batch: {"logits": torch.tensor([[0.0, 5.0, 0.0]])}
     loss = task.training_step(model, {"labels": torch.tensor([1])})["loss"]
     assert loss.item() < 0.1
-    post = ClassificationPostprocessor(**task.default_postprocessor() | {"top_k": 2})
-    result = post({"logits": torch.tensor([[0.0, 5.0, 0.0]])})[0]
+    post = POSTPROCESSORS.build(task.default_postprocessor(), top_k=2)
+    assert isinstance(post, ClassificationPostprocessor)
+    result = post.postprocess({"logits": torch.tensor([[0.0, 5.0, 0.0]])})[0]
     assert result["label"] == "b" and len(result["top_k"]) == 2
 
 
