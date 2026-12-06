@@ -12,6 +12,7 @@ from typing import Any
 
 import yaml
 
+from deepkeel.core.interfaces import ExperimentLogger
 from deepkeel.core.registry import LOGGERS
 from deepkeel.integrations.comet import require_comet
 from deepkeel.utils.logging import get_logger
@@ -21,7 +22,7 @@ log = get_logger(__name__)
 
 
 @LOGGERS.register("comet")
-class CometLogger:
+class CometLogger(ExperimentLogger):
     def __init__(self, workspace: str | None = None, project: str | None = None, experiment_name: str | None = None,
                  tags: list[str] | None = None, offline: bool = False, experiment_key: str | None = None, **_: Any):
         comet_ml = require_comet()

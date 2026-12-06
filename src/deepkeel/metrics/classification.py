@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import torch
 
+from deepkeel.core.interfaces import Metric
 from deepkeel.core.registry import METRICS
 from deepkeel.core.types import LABELS
 from deepkeel.metrics.base import CountMetric
@@ -30,7 +31,7 @@ class Accuracy(CountMetric):
 
 
 @METRICS.register("per_class")
-class PerClassMetrics:
+class PerClassMetrics(Metric):
     """Confusion-matrix based precision, recall and F1 (per class and macro averaged)."""
 
     def __init__(self, num_classes: int, class_names: list[str] | None = None, per_class: bool = True, prefix: str = ""):

@@ -8,6 +8,13 @@ All notable changes are documented here. The project follows [Semantic Versionin
 - **Breaking:** components no longer use `__call__`; each has an explicitly named method.
   Preprocessors implement `preprocess(raw)`, postprocessors `postprocess(outputs, batch)`,
   augmentations `augment(sample)`, and a pipeline runs with `pipeline.predict(inputs)`.
+- **Breaking:** the component interfaces are abstract base classes instead of protocols. Custom
+  preprocessors, postprocessors, metrics, tasks, data sources, and loggers inherit `Preprocessor`,
+  `Postprocessor`, `Metric`, `Task`, `DataSource`, or `ExperimentLogger` (all exported by `deepkeel`).
+  A missing required method now fails when the component is built instead of when it is first called.
+  Optional methods have defaults: `Preprocessor.collate` uses `default_collate`, every logger hook
+  except `log_metrics` does nothing, and `Task` runs the steps and metrics given `compute_loss` and
+  `metrics`.
 
 ## [0.1.0] - 2026-12-03
 

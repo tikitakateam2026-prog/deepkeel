@@ -7,10 +7,10 @@ from typing import Any
 
 import numpy as np
 import torch
-from torch.utils.data import default_collate
 
+from deepkeel.core.interfaces import Preprocessor
 from deepkeel.core.registry import PREPROCESSORS
-from deepkeel.core.types import INPUTS, Batch, Sample
+from deepkeel.core.types import INPUTS, Sample
 
 
 def _to_tensor(x: Any) -> torch.Tensor:
@@ -20,16 +20,13 @@ def _to_tensor(x: Any) -> torch.Tensor:
 
 
 @PREPROCESSORS.register("identity")
-class IdentityPreprocessor:
+class IdentityPreprocessor(Preprocessor):
     """Passes tensors through. Raw arrays become float tensors under ``inputs``."""
 
     def preprocess(self, raw: Any) -> Sample:
         if isinstance(raw, Mapping):
             return dict(raw)
         return {INPUTS: _to_tensor(raw)}
-
-    def collate(self, samples: list[Sample]) -> Batch:
-        return default_collate(samples)
 
     def state_dict(self) -> dict[str, Any]:
         return {}

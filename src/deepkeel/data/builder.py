@@ -6,11 +6,12 @@ from pathlib import Path
 from typing import Any
 
 from deepkeel.config.schema import DataConfig
+from deepkeel.core.interfaces import Preprocessor
 from deepkeel.core.registry import AUGMENTATIONS, DATASETS, PREPROCESSORS
 from deepkeel.data.sources import build_source
 
 
-def build_preprocessor(spec: dict[str, Any], **defaults: Any) -> Any:
+def build_preprocessor(spec: dict[str, Any], **defaults: Any) -> Preprocessor:
     spec = dict(spec)
     spec.pop("from_pretrained", None)
     for key, value in defaults.items():
@@ -27,7 +28,7 @@ def build_augment(spec: dict[str, Any] | None, **defaults: Any) -> Any:
     return AUGMENTATIONS.build(spec)
 
 
-def build_datasets(cfg: DataConfig, preprocessor: Any, augment: Any = None, strategy: Any = None,
+def build_datasets(cfg: DataConfig, preprocessor: Preprocessor, augment: Any = None, strategy: Any = None,
                    splits: tuple[str, ...] = ("train", "val")) -> tuple[dict[str, Any], dict[str, Any] | None]:
     """Return ``({split: dataset}, source_description)``. Missing optional splits are skipped."""
     source = build_source(cfg.source)

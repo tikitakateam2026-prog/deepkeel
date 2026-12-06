@@ -26,6 +26,7 @@ import yaml
 from torch import nn
 
 from deepkeel.__about__ import __version__
+from deepkeel.core.interfaces import Postprocessor, Preprocessor
 from deepkeel.core.registry import POSTPROCESSORS, PREPROCESSORS, registry_name
 from deepkeel.models.builder import build_model
 from deepkeel.storage.uri import is_remote, resolve, upload
@@ -52,7 +53,7 @@ def _default_device() -> str:
 
 
 class Pipeline:
-    def __init__(self, preprocessor: Any, model: nn.Module, postprocessor: Any = None,
+    def __init__(self, preprocessor: Preprocessor, model: nn.Module, postprocessor: Postprocessor | None = None,
                  metadata: dict[str, Any] | None = None, device: str | torch.device | None = None,
                  precision: str | None = None):
         self.preprocessor = preprocessor

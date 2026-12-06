@@ -8,6 +8,7 @@ Everything a project should import is available here or in a domain package such
 
 from deepkeel.__about__ import __version__
 from deepkeel.config import ConfigError, ExperimentConfig, load_config
+from deepkeel.core.interfaces import DataSource, ExperimentLogger, Metric, Postprocessor, Preprocessor, Task
 from deepkeel.core.registry import (
     AUGMENTATIONS,
     BACKBONES,
@@ -43,6 +44,8 @@ __all__ = [
     "AUGMENTATIONS", "BACKBONES", "CALLBACKS", "DATA_SOURCES", "DATASETS", "HEADS", "LOGGERS", "LOSSES",
     "METRICS", "MODELS", "NECKS", "OPTIMIZERS", "POSTPROCESSORS", "PREPROCESSORS", "SCHEDULERS",
     "STRATEGIES", "TASKS",
+    # base classes for components
+    "DataSource", "ExperimentLogger", "Metric", "Postprocessor", "Preprocessor", "Task",
     # building blocks
     "BaseDataset", "build_dataloader", "validate_dataset", "BackboneHeadModel", "build_model", "load_weights",
     "BaseTask", "ClassificationTask", "MultiLabelTask", "RegressionTask", "ClassificationPostprocessor",

@@ -1,88 +1,140 @@
-"""The contracts every component follows.
+"""The base classes every component inherits from.
 
 The trainer, the pipeline, and the server talk only to these interfaces, so any domain or any
-custom project component works with them unchanged. They are ``Protocol`` classes: a component
-does not need to inherit from them, only to provide the methods.
+custom project component works with them unchanged. A component that leaves out a required
+method fails when it is built, before training starts, not hours later when the method is first
+called. Optional methods have defaults, so adding a new hook never breaks existing components.
 """
 
 from __future__ import annotations
 
+from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Protocol, runtime_checkable
+from typing import Any
 
 import torch
+from torch.utils.data import default_collate
 
 from deepkeel.core.types import Batch, ModelOutput, Sample
 
 
-@runtime_checkable
-class Preprocessor(Protocol):
+class Preprocessor(ABC):
     """Deterministic transform from one raw input to tensors. Identical in training and serving.
 
     ``state_dict`` returns the constructor arguments, so the pipeline can rebuild it at inference.
+    It is required: a missing argument would make serving silently differ from training.
+    Override ``collate`` when samples need padding to be batched.
     """
 
+    @abstractmethod
     def preprocess(self, raw: Any) -> Sample: ...
 
-    def collate(self, samples: list[Sample]) -> Batch: ...
+    def collate(self, samples: list[Sample]) -> Batch:
+        return default_collate(samples)
 
+    @abstractmethod
     def state_dict(self) -> dict[str, Any]: ...
 
 
-@runtime_checkable
-class Postprocessor(Protocol):
-    """Turns raw model outputs into final answers (labels, boxes, text)."""
+class Postprocessor(ABC):
+    """Turns raw model outputs into final answers (labels, boxes, text).
 
+    ``state_dict`` returns the constructor arguments, so thresholds saved with the pipeline are the
+    ones serving uses.
+    """
+
+    @abstractmethod
     def postprocess(self, outputs: ModelOutput, batch: Batch | None = None) -> list[Any]: ...
 
+    @abstractmethod
     def state_dict(self) -> dict[str, Any]: ...
 
 
-@runtime_checkable
-class Metric(Protocol):
+class Metric(ABC):
     """Accumulates over batches; combines across GPUs only inside ``compute``."""
 
+    @abstractmethod
     def update(self, outputs: ModelOutput, batch: Batch) -> None: ...
 
+    @abstractmethod
     def compute(self) -> dict[str, float]: ...
 
+    @abstractmethod
     def reset(self) -> None: ...
 
 
-@runtime_checkable
-class Task(Protocol):
-    """Binds a model to a loss and metrics. The trainer only ever calls these methods."""
+class Task(ABC):
+    """Binds a model to a loss and metrics. The trainer and evaluation only ever call these methods.
 
-    def training_step(self, model: torch.nn.Module, batch: Batch) -> dict[str, torch.Tensor]: ...
+    A task implements ``compute_loss`` and sets ``metrics``; running the steps and the metrics is shared.
+    """
 
-    def validation_step(self, model: torch.nn.Module, batch: Batch) -> dict[str, torch.Tensor]: ...
+    metrics: Sequence[Metric] = ()
 
-    def compute_metrics(self) -> dict[str, float]: ...
+    def forward(self, model: torch.nn.Module, batch: Batch) -> ModelOutput:
+        return model(batch)
 
-    def reset_metrics(self) -> None: ...
+    @abstractmethod
+    def compute_loss(self, outputs: ModelOutput, batch: Batch) -> torch.Tensor: ...
+
+    def training_step(self, model: torch.nn.Module, batch: Batch) -> dict[str, torch.Tensor]:
+        outputs = self.forward(model, batch)
+        return {"loss": self.compute_loss(outputs, batch)}
+
+    def validation_step(self, model: torch.nn.Module, batch: Batch) -> dict[str, torch.Tensor]:
+        outputs = self.forward(model, batch)
+        for metric in self.metrics:
+            metric.update(outputs, batch)
+        return {"loss": self.compute_loss(outputs, batch)}
+
+    def compute_metrics(self) -> dict[str, float]:
+        out: dict[str, float] = {}
+        for metric in self.metrics:
+            out.update(metric.compute())
+        return out
+
+    def reset_metrics(self) -> None:
+        for metric in self.metrics:
+            metric.reset()
+
+    def default_postprocessor(self) -> dict[str, Any] | None:
+        """The postprocessor saved with the pipeline unless the config names another one."""
+        return None
 
 
-@runtime_checkable
-class DataSource(Protocol):
+class DataSource(ABC):
     """Makes data available as a local folder and reports which version it is."""
 
-    def prepare(self, strategy: Any) -> Path: ...
+    @abstractmethod
+    def prepare(self, strategy: Any = None) -> Path: ...
 
+    @abstractmethod
     def describe(self) -> dict[str, Any]: ...
 
 
-@runtime_checkable
-class ExperimentLogger(Protocol):
-    """Where configs, metrics, and models of a run are recorded."""
+class ExperimentLogger(ABC):
+    """Where configs, metrics, and models of a run are recorded.
+
+    Only ``log_metrics`` is required. Every other hook does nothing by default, so a logger for a
+    new backend can start small.
+    """
 
     @property
-    def experiment_key(self) -> str | None: ...
+    def experiment_key(self) -> str | None:
+        """Identifies the experiment, so a resumed run continues it. ``None`` if the backend has none."""
+        return None
 
     def log_config(self, config: dict[str, Any]) -> None: ...
 
     def log_params(self, params: dict[str, Any]) -> None: ...
 
+    @abstractmethod
     def log_metrics(self, metrics: dict[str, float], step: int, epoch: int | None = None) -> None: ...
+
+    def log_data_source(self, description: dict[str, Any]) -> None: ...
+
+    def log_environment(self, env: dict[str, Any]) -> None: ...
 
     def log_pipeline(self, path: Path, name: str, register_as: str | None = None) -> None: ...
 

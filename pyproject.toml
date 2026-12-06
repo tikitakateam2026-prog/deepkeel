@@ -78,6 +78,7 @@ ignore = ["E501", "B008"]
 "transformers".msg = "Domain dependency: only domain plugins may import transformers."
 
 [tool.ruff.lint.per-file-ignores]
+"src/deepkeel/core/interfaces.py" = ["B027"]  # optional hooks do nothing by default on purpose
 "src/deepkeel/vision/**" = ["TID251"]
 "tests/**" = ["TID251"]
 

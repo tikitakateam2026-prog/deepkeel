@@ -13,10 +13,10 @@ from typing import Any
 import numpy as np
 import torch
 from PIL import Image
-from torch.utils.data import default_collate
 from torchvision.transforms import InterpolationMode
 from torchvision.transforms import v2 as T
 
+from deepkeel.core.interfaces import Preprocessor
 from deepkeel.core.registry import PREPROCESSORS
 from deepkeel.core.types import INPUTS
 
@@ -44,7 +44,7 @@ def load_image(raw: Any, mode: str = "RGB") -> Image.Image | torch.Tensor:
 
 
 @PREPROCESSORS.register("image")
-class ImagePreprocessor:
+class ImagePreprocessor(Preprocessor):
     def __init__(self, size: int = 224, mean: list[float] = IMAGENET_MEAN, std: list[float] = IMAGENET_STD,
                  crop_pct: float = 0.875, interpolation: str = "bicubic", mode: str = "RGB"):
         self.size, self.mean, self.std = int(size), [float(m) for m in mean], [float(s) for s in std]
@@ -59,9 +59,6 @@ class ImagePreprocessor:
 
     def preprocess(self, raw: Any) -> dict[str, torch.Tensor]:
         return {INPUTS: self.transform(load_image(raw, self.mode))}
-
-    def collate(self, samples: list[dict[str, Any]]) -> dict[str, Any]:
-        return default_collate(samples)
 
     def state_dict(self) -> dict[str, Any]:
         return {"size": self.size, "mean": self.mean, "std": self.std, "crop_pct": self.crop_pct,

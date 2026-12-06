@@ -9,6 +9,7 @@ from typing import Any
 import torch
 
 from deepkeel.config.schema import ExperimentConfig
+from deepkeel.core.interfaces import Task
 from deepkeel.core.registry import TASKS
 from deepkeel.data.builder import build_datasets
 from deepkeel.data.loaders import build_dataloader
@@ -19,7 +20,7 @@ log = get_logger(__name__)
 
 
 @torch.inference_mode()
-def evaluate(pipeline: Pipeline, dataset: Any, task: Any, batch_size: int = 64, num_workers: int = 0,
+def evaluate(pipeline: Pipeline, dataset: Any, task: Task, batch_size: int = 64, num_workers: int = 0,
              predictions_path: str | Path | None = None) -> dict[str, float]:
     loader = build_dataloader(dataset, batch_size, collate_fn=pipeline.preprocessor.collate,
                               num_workers=num_workers, pin_memory=False, train=False)
