@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from deepkeel import losses  # noqa: F401  (registers the losses LOSSES.build looks up)
 from deepkeel.core.registry import LOSSES, TASKS
 from deepkeel.metrics import Accuracy, PerClassMetrics, RegressionErrors
 from deepkeel.tasks.base import BaseTask
