@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
 
-from torch.utils.data import DataLoader, Dataset, IterableDataset, default_collate
+from torch.utils.data import DataLoader, Dataset, IterableDataset, Sampler, default_collate
+
+from deepkeel.core.types import Batch, Sample
 
 
-def build_dataloader(dataset: Dataset, batch_size: int, *, sampler: Any = None, collate_fn: Callable | None = None,
+def build_dataloader(dataset: Dataset, batch_size: int, *, sampler: Sampler[int] | None = None,
+                     collate_fn: Callable[[list[Sample]], Batch] | None = None,
                      num_workers: int = 4, pin_memory: bool = True, train: bool = True) -> DataLoader:
     iterable = isinstance(dataset, IterableDataset)
     return DataLoader(

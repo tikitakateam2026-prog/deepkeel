@@ -44,3 +44,20 @@ def test_parse_comet_uri():
     ref = parse_comet_uri("comet://registry/my-team/defect-detector:1.3.0")
     assert (ref.kind, ref.workspace, ref.name, ref.version) == ("registry", "my-team", "defect-detector", "1.3.0")
     assert parse_comet_uri("comet://my-team/defects").version is None
+
+
+def test_build_datasets_checks_argument_types(tmp_path):
+    from pydantic import ValidationError
+
+    from deepkeel.config.schema import DataConfig
+    from deepkeel.data.builder import build_datasets
+    from deepkeel.data.sources import LocalSourceInfo
+
+    cfg = DataConfig(source={"type": "local", "path": str(tmp_path)},
+                     dataset={"name": "synthetic_classification", "num_samples": 8})
+    datasets, info = build_datasets(cfg, IdentityPreprocessor())
+    assert len(datasets["train"]) == 8
+    assert info == LocalSourceInfo(path=str(tmp_path))
+
+    with pytest.raises(ValidationError, match="DistributedContext"):
+        build_datasets(cfg, IdentityPreprocessor(), strategy="ddp")

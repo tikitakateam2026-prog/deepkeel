@@ -20,6 +20,7 @@ from torch import nn
 from deepkeel.core.registry import STRATEGIES
 from deepkeel.models.composite import model_blocks
 from deepkeel.models.finetune import unwrap
+from deepkeel.training.precision import Precision
 from deepkeel.training.strategies.ddp import DDPStrategy
 from deepkeel.utils.logging import get_logger
 
@@ -47,7 +48,7 @@ class FSDPStrategy(DDPStrategy):
     def _mesh(self) -> Any:
         return None
 
-    def wrap_model(self, model: nn.Module, precision: Any = None) -> nn.Module:
+    def wrap_model(self, model: nn.Module, precision: Precision | None = None) -> nn.Module:
         fully_shard, MixedPrecisionPolicy = _fsdp_api()
         model = model.to(self.device)
         param_dtype = getattr(precision, "param_dtype", None)

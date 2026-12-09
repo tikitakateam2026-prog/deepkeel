@@ -15,6 +15,11 @@ All notable changes are documented here. The project follows [Semantic Versionin
   Optional methods have defaults: `Preprocessor.collate` uses `default_collate`, every logger hook
   except `log_metrics` does nothing, and `Task` runs the steps and metrics given `compute_loss` and
   `metrics`.
+- **Breaking:** parameters that were typed `Any` are typed with what they must be. Data sources receive a
+  `DistributedContext` (which every strategy inherits) and `describe()` returns a `DataSourceInfo`
+  pydantic model instead of a dict; loggers' `log_data_source` receives that model. Augmentations
+  inherit `Augmentation`. `build_datasets`, `build_augment`, `build_source`, and `build_logger` check
+  their argument and return types at runtime.
 
 ## [0.1.0] - 2026-12-03
 

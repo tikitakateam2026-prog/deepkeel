@@ -96,9 +96,9 @@ training only. The contract is checked on a few samples before training starts.
 
 ### Custom components
 
-Preprocessors, postprocessors, metrics, tasks, data sources, and experiment loggers inherit the base
-classes exported by `deepkeel`: `Preprocessor`, `Postprocessor`, `Metric`, `Task`, `DataSource`, and
-`ExperimentLogger`. A class that leaves out a required method fails when it is built, before training
+Preprocessors, augmentations, postprocessors, metrics, tasks, data sources, and experiment loggers
+inherit the base classes exported by `deepkeel`: `Preprocessor`, `Augmentation`, `Postprocessor`,
+`Metric`, `Task`, `DataSource`, and `ExperimentLogger`. A class that leaves out a required method fails when it is built, before training
 starts; optional methods have defaults.
 
 ```python
@@ -116,6 +116,38 @@ class Scale(Preprocessor):
     def state_dict(self):  # the constructor arguments, saved with the pipeline
         return {"factor": self.factor}
 ```
+
+A data source's `prepare(strategy)` receives a `DistributedContext` (every training strategy is one; `None`
+outside training) and `describe()` returns a `DataSourceInfo`, a pydantic model with the fields that
+identify the data:
+
+```python
+from pathlib import Path
+from deepkeel import DATA_SOURCES, DataSource, DataSourceInfo, DistributedContext
+
+class TableInfo(DataSourceInfo):
+    source: str = "my_db"
+    table: str
+
+@DATA_SOURCES.register("my_db")
+class TableSource(DataSource):
+    def __init__(self, table: str):
+        self.table = table
+
+    def prepare(self, strategy: DistributedContext | None = None) -> Path:
+        target = Path("~/.cache/my_db").expanduser() / self.table
+        if strategy is None or strategy.is_local_main:  # one download per machine
+            ...
+        if strategy is not None:
+            strategy.barrier()  # the other processes wait for it
+        return target
+
+    def describe(self) -> TableInfo:
+        return TableInfo(table=self.table)
+```
+
+Entry points such as `build_datasets` check their argument types at runtime, so passing a strategy's name
+instead of the strategy fails at once with a clear error.
 
 ## Commands
 

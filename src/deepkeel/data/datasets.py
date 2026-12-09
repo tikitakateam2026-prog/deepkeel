@@ -18,7 +18,7 @@ from typing import Any
 
 import torch
 
-from deepkeel.core.interfaces import Preprocessor
+from deepkeel.core.interfaces import Augmentation, Preprocessor
 from deepkeel.core.registry import DATASETS
 from deepkeel.core.types import LABELS
 
@@ -26,7 +26,7 @@ from deepkeel.core.types import LABELS
 class BaseDataset(torch.utils.data.Dataset):
     """Optional convenience base: stores the standard arguments and applies preprocessing."""
 
-    def __init__(self, root: Path | None, split: str, preprocessor: Preprocessor, augment: Any = None):
+    def __init__(self, root: Path | None, split: str, preprocessor: Preprocessor, augment: Augmentation | None = None):
         self.root = Path(root) if root is not None else None
         self.split, self.pre, self.augment = split, preprocessor, augment
 

@@ -13,6 +13,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import torch
+from torch import nn
+
 from deepkeel.config.loader import save_config
 from deepkeel.config.schema import ExperimentConfig
 from deepkeel.core.registry import POSTPROCESSORS, TASKS
@@ -24,7 +27,7 @@ from deepkeel.pipeline import Pipeline
 from deepkeel.tracking import build_logger
 from deepkeel.training.callbacks import build_callbacks
 from deepkeel.training.checkpointing import CheckpointManager
-from deepkeel.training.strategies import build_strategy
+from deepkeel.training.strategies import Strategy, build_strategy
 from deepkeel.training.trainer import Trainer, peek_tracking_key
 from deepkeel.utils.logging import add_file_handler, get_logger
 from deepkeel.utils.repro import environment_info
@@ -95,7 +98,7 @@ def run_training(cfg: ExperimentConfig) -> dict[str, Any]:
                 "model": cfg.model,
                 "task": cfg.task,
                 "metrics": metrics,
-                "data": source,
+                "data": source.model_dump(mode="json") if source else None,
                 "training": {"precision": t.precision, "strategy": strategy.name, "epochs": trainer.epoch,
                              "steps": trainer.global_step, "tracking_key": logger.experiment_key},
             })
@@ -108,11 +111,11 @@ def run_training(cfg: ExperimentConfig) -> dict[str, Any]:
     return {"metrics": metrics, "pipeline": pipeline_dir, "run_dir": run_dir}
 
 
-def _export_state(trained: Any, trainer: Trainer, strategy: Any) -> dict[str, Any]:
+def _export_state(trained: nn.Module, trainer: Trainer, strategy: Strategy) -> dict[str, torch.Tensor]:
     if hasattr(trained, "merge_and_unload"):  # LoRA: fold the adapters into the weights
         if strategy.sharded:
             raise NotImplementedError("Exporting a LoRA model trained with fsdp is not supported yet")
-        trained = trained.merge_and_unload()
+        trained = trained.merge_and_unload()  # type: ignore[operator]  # a peft model, typed as nn.Module
         return {k: v.detach().cpu() for k, v in trained.state_dict().items()}
     state = trainer.final_state_dict()
     return {k.replace("_orig_mod.", ""): v for k, v in state.items()}

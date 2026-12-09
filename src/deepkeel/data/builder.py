@@ -6,8 +6,9 @@ from pathlib import Path
 from typing import Any
 
 from deepkeel.config.schema import DataConfig
-from deepkeel.core.interfaces import Preprocessor
+from deepkeel.core.interfaces import Augmentation, DataSourceInfo, DistributedContext, Preprocessor
 from deepkeel.core.registry import AUGMENTATIONS, DATASETS, PREPROCESSORS
+from deepkeel.core.validation import checked
 from deepkeel.data.sources import build_source
 
 
@@ -19,7 +20,8 @@ def build_preprocessor(spec: dict[str, Any], **defaults: Any) -> Preprocessor:
     return PREPROCESSORS.build(spec)
 
 
-def build_augment(spec: dict[str, Any] | None, **defaults: Any) -> Any:
+@checked
+def build_augment(spec: dict[str, Any] | None, **defaults: Any) -> Augmentation | None:
     if not spec:
         return None
     spec = dict(spec)
@@ -28,9 +30,11 @@ def build_augment(spec: dict[str, Any] | None, **defaults: Any) -> Any:
     return AUGMENTATIONS.build(spec)
 
 
-def build_datasets(cfg: DataConfig, preprocessor: Preprocessor, augment: Any = None, strategy: Any = None,
-                   splits: tuple[str, ...] = ("train", "val")) -> tuple[dict[str, Any], dict[str, Any] | None]:
-    """Return ``({split: dataset}, source_description)``. Missing optional splits are skipped."""
+@checked
+def build_datasets(cfg: DataConfig, preprocessor: Preprocessor, augment: Augmentation | None = None,
+                   strategy: DistributedContext | None = None, splits: tuple[str, ...] = ("train", "val"),
+                   ) -> tuple[dict[str, Any], DataSourceInfo | None]:
+    """Return ``({split: dataset}, source_info)``. Missing optional splits are skipped."""
     source = build_source(cfg.source)
     root: Path | None = source.prepare(strategy) if source is not None else None
     datasets: dict[str, Any] = {}
