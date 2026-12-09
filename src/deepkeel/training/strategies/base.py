@@ -11,9 +11,10 @@ import os
 import tempfile
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar, Literal
 
 import torch
+from pydantic import ConfigDict, Field, PrivateAttr
 from torch import nn
 from torch.utils.data import Sampler
 
@@ -68,27 +69,24 @@ def atomic_save(obj: Any, path: Path) -> None:
 
 
 class Strategy(DistributedContext):
-    name = "single"
-    checkpoint_suffix = ".pt"
-    sharded = False
+    """One process on one device. The settings are pydantic fields: a subclass declares its own."""
 
-    def __init__(self, accelerator: str = "auto", seed: int = 42, deterministic: bool = False,
-                 sync_batchnorm: bool = False, nodes: int = 1, devices: int = 1, **_: Any):
-        self.accelerator, self.seed, self.deterministic = accelerator, seed, deterministic
-        self.sync_batchnorm, self.nodes, self.devices = sync_batchnorm, nodes, devices
-        self.rank, self.world_size, self.local_rank = 0, 1, 0
-        self.device = torch.device("cpu")
-        self._ready = False
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    name: ClassVar[str] = "single"
+    checkpoint_suffix: ClassVar[str] = ".pt"
+    sharded: ClassVar[bool] = False
+
+    accelerator: Literal["auto", "cuda", "cpu", "mps"] = "auto"
+    seed: int = 42
+    deterministic: bool = False
+    sync_batchnorm: bool = False
+    nodes: int = Field(1, ge=1)
+    devices: int = Field(1, ge=1, description="GPUs per node")
+    device: torch.device = Field(default_factory=lambda: torch.device("cpu"), description="Set by setup_environment")
+    _ready: bool = PrivateAttr(False)
 
     # environment -------------------------------------------------------------------------
-    @property
-    def is_main_process(self) -> bool:
-        return self.rank == 0
-
-    @property
-    def is_local_main(self) -> bool:
-        return self.local_rank == 0
-
     def setup_environment(self) -> None:
         if self._ready:
             return

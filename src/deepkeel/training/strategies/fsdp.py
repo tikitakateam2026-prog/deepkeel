@@ -12,7 +12,7 @@ from __future__ import annotations
 import contextlib
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import torch
 from torch import nn
@@ -37,13 +37,11 @@ def _fsdp_api() -> tuple[Any, Any]:
 
 @STRATEGIES.register("fsdp")
 class FSDPStrategy(DDPStrategy):
-    name = "fsdp"
-    checkpoint_suffix = ""  # a directory of shards
-    sharded = True
+    name: ClassVar[str] = "fsdp"
+    checkpoint_suffix: ClassVar[str] = ""  # a directory of shards
+    sharded: ClassVar[bool] = True
 
-    def __init__(self, reshard_after_forward: bool = True, **kwargs: Any):
-        super().__init__(**kwargs)
-        self.reshard_after_forward = reshard_after_forward
+    reshard_after_forward: bool = True
 
     def _mesh(self) -> Any:
         return None
@@ -121,7 +119,7 @@ class FSDPStrategy(DDPStrategy):
 class HSDPStrategy(FSDPStrategy):
     """Shard within each node, replicate across nodes."""
 
-    name = "hsdp"
+    name: ClassVar[str] = "hsdp"
 
     def _mesh(self) -> Any:
         from torch.distributed.device_mesh import init_device_mesh

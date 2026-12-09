@@ -9,14 +9,15 @@ from pathlib import Path
 
 import pandas as pd
 
-from deepkeel import DATASETS, BaseDataset
+from deepkeel import DATASETS, Augmentation, BaseDataset, Preprocessor
 
 
 @DATASETS.register("defects")
 class DefectDataset(BaseDataset):
     classes = ["ok", "scratch", "dent", "crack", "stain"]
 
-    def __init__(self, root: Path, split: str, preprocessor, augment=None, min_width: int = 0):
+    def __init__(self, root: Path, split: str, preprocessor: Preprocessor, augment: Augmentation | None = None,
+                 min_width: int = 0):
         super().__init__(root, split, preprocessor, augment)
         table = pd.read_csv(Path(root) / f"{split}.csv")
         if min_width and "width" in table:

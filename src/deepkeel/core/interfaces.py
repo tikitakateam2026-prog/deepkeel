@@ -14,28 +14,35 @@ from pathlib import Path
 from typing import Any
 
 import torch
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from torch.utils.data import default_collate
 
 from deepkeel.core.types import Batch, ModelOutput, Sample
 
 
-class DistributedContext(ABC):
-    """What components outside the trainer may ask of the processes a run is spread over.
+class DistributedContext(BaseModel, ABC):
+    """Where this process sits among the processes a run is spread over.
 
-    Every training strategy implements it. With one process, ``is_main_process`` and
-    ``is_local_main`` are true and ``barrier`` returns at once.
+    Every training strategy is one. The fields are validated on creation and on every assignment,
+    so a rank can never be negative or a world size zero. With one process the defaults hold:
+    ``is_main_process`` and ``is_local_main`` are true and ``barrier`` returns at once.
     """
 
-    @property
-    @abstractmethod
-    def is_main_process(self) -> bool:
-        """True on exactly one process of the whole run (rank 0)."""
+    model_config = ConfigDict(extra="forbid", validate_assignment=True)
+
+    rank: int = Field(0, ge=0, description="Position among all processes of the run")
+    local_rank: int = Field(0, ge=0, description="Position among the processes on this machine")
+    world_size: int = Field(1, ge=1, description="Number of processes in the run")
 
     @property
-    @abstractmethod
+    def is_main_process(self) -> bool:
+        """True on exactly one process of the whole run (rank 0)."""
+        return self.rank == 0
+
+    @property
     def is_local_main(self) -> bool:
         """True on exactly one process per machine (local rank 0)."""
+        return self.local_rank == 0
 
     @abstractmethod
     def barrier(self) -> None:

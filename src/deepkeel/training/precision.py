@@ -17,13 +17,16 @@ from typing import Any
 import torch
 from torch import nn
 
+from deepkeel.config.schema import Precision as PrecisionName
+from deepkeel.core.validation import checked_init
 from deepkeel.utils.logging import get_logger
 
 log = get_logger(__name__)
 
 
 class Precision:
-    def __init__(self, name: str, device: torch.device, sharded: bool = False):
+    @checked_init
+    def __init__(self, name: PrecisionName, device: torch.device, sharded: bool = False):
         self.name = name
         self.device = device
         self.autocast_dtype: torch.dtype | None = None
