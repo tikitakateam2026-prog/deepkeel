@@ -1,4 +1,14 @@
-from deepkeel.core.interfaces import DataSource, ExperimentLogger, Metric, Postprocessor, Preprocessor, Task
+from deepkeel.core.interfaces import (
+    Augmentation,
+    DataSource,
+    DataSourceInfo,
+    DistributedContext,
+    ExperimentLogger,
+    Metric,
+    Postprocessor,
+    Preprocessor,
+    Task,
+)
 from deepkeel.core.registry import (
     AUGMENTATIONS,
     BACKBONES,
@@ -26,5 +36,6 @@ __all__ = [
     "AUGMENTATIONS", "BACKBONES", "CALLBACKS", "DATASETS", "DATA_SOURCES", "HEADS", "LOGGERS", "LOSSES",
     "METRICS", "MODELS", "NECKS", "OPTIMIZERS", "POSTPROCESSORS", "PREPROCESSORS", "SCHEDULERS",
     "STRATEGIES", "TASKS", "Registry", "registry_name", "Batch", "ModelOutput", "Sample", "INPUTS",
-    "LABELS", "DataSource", "ExperimentLogger", "Metric", "Postprocessor", "Preprocessor", "Task",
+    "LABELS", "Augmentation", "DataSource", "DataSourceInfo", "DistributedContext", "ExperimentLogger", "Metric",
+    "Postprocessor", "Preprocessor", "Task",
 ]

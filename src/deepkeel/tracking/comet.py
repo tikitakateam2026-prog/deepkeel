@@ -12,7 +12,7 @@ from typing import Any
 
 import yaml
 
-from deepkeel.core.interfaces import ExperimentLogger
+from deepkeel.core.interfaces import DataSourceInfo, ExperimentLogger
 from deepkeel.core.registry import LOGGERS
 from deepkeel.integrations.comet import require_comet
 from deepkeel.utils.logging import get_logger
@@ -54,8 +54,8 @@ class CometLogger(ExperimentLogger):
     def log_metrics(self, metrics: dict[str, float], step: int, epoch: int | None = None) -> None:
         self.exp.log_metrics(metrics, step=step, epoch=epoch)
 
-    def log_data_source(self, description: dict[str, Any]) -> None:
-        self.exp.log_parameters(flatten_dict({"data_source": description}))
+    def log_data_source(self, info: DataSourceInfo) -> None:
+        self.exp.log_parameters(flatten_dict({"data_source": info.model_dump(mode="json")}))
 
     def log_environment(self, env: dict[str, Any]) -> None:
         self.exp.log_others(flatten_dict({"env": env}))

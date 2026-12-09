@@ -16,6 +16,7 @@ from torch.nn.parallel import DistributedDataParallel
 from torch.utils.data import DistributedSampler, Sampler
 
 from deepkeel.core.registry import STRATEGIES
+from deepkeel.training.precision import Precision
 from deepkeel.training.strategies.base import Strategy, pick_device
 from deepkeel.utils.distributed import reduction_device
 from deepkeel.utils.logging import get_logger
@@ -74,7 +75,7 @@ class DDPStrategy(Strategy):
         if dist.is_initialized():
             dist.destroy_process_group()
 
-    def wrap_model(self, model: nn.Module, precision: Any = None) -> nn.Module:
+    def wrap_model(self, model: nn.Module, precision: Precision | None = None) -> nn.Module:
         model = model.to(self.device)
         if self.sync_batchnorm:
             model = nn.SyncBatchNorm.convert_sync_batchnorm(model)

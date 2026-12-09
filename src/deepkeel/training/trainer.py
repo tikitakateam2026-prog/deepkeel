@@ -18,7 +18,7 @@ import signal
 import sys
 import threading
 import time
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +29,7 @@ from torch.utils.data import DataLoader
 from deepkeel.__about__ import __version__
 from deepkeel.config.schema import FinetuneConfig, OptimConfig, TrainerConfig
 from deepkeel.core.interfaces import ExperimentLogger, Task
+from deepkeel.core.types import Batch, Sample
 from deepkeel.data.loaders import build_dataloader
 from deepkeel.models.composite import model_blocks
 from deepkeel.models.finetune import apply_finetune, set_frozen_norm_eval, unwrap
@@ -112,7 +113,7 @@ class Trainer:
         overfit_batches: int = 0,
         num_workers: int = 4,
         pin_memory: bool = True,
-        collate_fn: Any = None,
+        collate_fn: Callable[[list[Sample]], Batch] | None = None,
         config: dict[str, Any] | None = None,
     ):
         self.task = task

@@ -10,7 +10,7 @@ from typing import Any
 
 import yaml
 
-from deepkeel.core.interfaces import ExperimentLogger
+from deepkeel.core.interfaces import DataSourceInfo, ExperimentLogger
 from deepkeel.core.registry import LOGGERS
 from deepkeel.utils.misc import flatten_dict
 
@@ -40,8 +40,8 @@ class LocalLogger(ExperimentLogger):
         with open(self.dir / "metrics.jsonl", "a", encoding="utf-8") as f:
             f.write(json.dumps({"step": step, "epoch": epoch, **metrics}) + "\n")
 
-    def log_data_source(self, description: dict[str, Any]) -> None:
-        self._write("data.json", description)
+    def log_data_source(self, info: DataSourceInfo) -> None:
+        self._write("data.json", info.model_dump(mode="json"))
 
     def log_environment(self, env: dict[str, Any]) -> None:
         self._write("environment.json", env)

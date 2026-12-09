@@ -14,9 +14,32 @@ from pathlib import Path
 from typing import Any
 
 import torch
+from pydantic import BaseModel, ConfigDict
 from torch.utils.data import default_collate
 
 from deepkeel.core.types import Batch, ModelOutput, Sample
+
+
+class DistributedContext(ABC):
+    """What components outside the trainer may ask of the processes a run is spread over.
+
+    Every training strategy implements it. With one process, ``is_main_process`` and
+    ``is_local_main`` are true and ``barrier`` returns at once.
+    """
+
+    @property
+    @abstractmethod
+    def is_main_process(self) -> bool:
+        """True on exactly one process of the whole run (rank 0)."""
+
+    @property
+    @abstractmethod
+    def is_local_main(self) -> bool:
+        """True on exactly one process per machine (local rank 0)."""
+
+    @abstractmethod
+    def barrier(self) -> None:
+        """Wait until every process of the run has reached this point."""
 
 
 class Preprocessor(ABC):
@@ -35,6 +58,13 @@ class Preprocessor(ABC):
 
     @abstractmethod
     def state_dict(self) -> dict[str, Any]: ...
+
+
+class Augmentation(ABC):
+    """Random transform of a preprocessed sample. Applied to the training split only."""
+
+    @abstractmethod
+    def augment(self, sample: Sample) -> Sample: ...
 
 
 class Postprocessor(ABC):
@@ -103,14 +133,30 @@ class Task(ABC):
         return None
 
 
+class DataSourceInfo(BaseModel):
+    """Which data a run used. Logged with the run and saved in the pipeline's metadata.
+
+    ``source`` names the kind of source. Subclass it with the fields that identify your data.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    source: str
+
+
 class DataSource(ABC):
-    """Makes data available as a local folder and reports which version it is."""
+    """Makes data available as a local folder and reports which version it is.
+
+    ``prepare`` runs on every process. When it writes files (a download, an extraction), only the
+    local main process should write them, and every process waits at ``strategy.barrier()`` before
+    returning. ``strategy`` is ``None`` outside training.
+    """
 
     @abstractmethod
-    def prepare(self, strategy: Any = None) -> Path: ...
+    def prepare(self, strategy: DistributedContext | None = None) -> Path: ...
 
     @abstractmethod
-    def describe(self) -> dict[str, Any]: ...
+    def describe(self) -> DataSourceInfo: ...
 
 
 class ExperimentLogger(ABC):
@@ -132,7 +178,7 @@ class ExperimentLogger(ABC):
     @abstractmethod
     def log_metrics(self, metrics: dict[str, float], step: int, epoch: int | None = None) -> None: ...
 
-    def log_data_source(self, description: dict[str, Any]) -> None: ...
+    def log_data_source(self, info: DataSourceInfo) -> None: ...
 
     def log_environment(self, env: dict[str, Any]) -> None: ...
 

@@ -10,15 +10,16 @@ from typing import Any
 
 from torchvision.transforms import v2 as T
 
+from deepkeel.core.interfaces import Augmentation
 from deepkeel.core.registry import AUGMENTATIONS
-from deepkeel.core.types import INPUTS
+from deepkeel.core.types import INPUTS, Sample
 
 
-class _TensorAugment:
+class _TensorAugment(Augmentation):
     def __init__(self, transform: Any):
         self.transform = transform
 
-    def augment(self, sample: dict[str, Any]) -> dict[str, Any]:
+    def augment(self, sample: Sample) -> Sample:
         sample[INPUTS] = self.transform(sample[INPUTS])
         return sample
 

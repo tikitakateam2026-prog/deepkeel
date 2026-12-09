@@ -17,6 +17,8 @@ import torch
 from torch import nn
 from torch.utils.data import Sampler
 
+from deepkeel.core.interfaces import DistributedContext
+from deepkeel.training.precision import Precision
 from deepkeel.utils.logging import get_logger
 from deepkeel.utils.repro import seed_everything
 
@@ -65,7 +67,7 @@ def atomic_save(obj: Any, path: Path) -> None:
             os.remove(tmp)
 
 
-class Strategy:
+class Strategy(DistributedContext):
     name = "single"
     checkpoint_suffix = ".pt"
     sharded = False
@@ -98,7 +100,7 @@ class Strategy:
         pass
 
     # model -------------------------------------------------------------------------------
-    def wrap_model(self, model: nn.Module, precision: Any = None) -> nn.Module:
+    def wrap_model(self, model: nn.Module, precision: Precision | None = None) -> nn.Module:
         return model.to(self.device)
 
     def on_trainable_params_changed(self, model: nn.Module) -> nn.Module:

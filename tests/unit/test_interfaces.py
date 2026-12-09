@@ -2,13 +2,33 @@ import pytest
 import torch
 
 import deepkeel  # noqa: F401  (registers the built-in components)
-from deepkeel.core.interfaces import DataSource, ExperimentLogger, Metric, Postprocessor, Preprocessor, Task
-from deepkeel.core.registry import DATA_SOURCES, LOGGERS, METRICS, POSTPROCESSORS, PREPROCESSORS, TASKS
+from deepkeel.core.interfaces import (
+    Augmentation,
+    DataSource,
+    DataSourceInfo,
+    DistributedContext,
+    ExperimentLogger,
+    Metric,
+    Postprocessor,
+    Preprocessor,
+    Task,
+)
+from deepkeel.core.registry import (
+    AUGMENTATIONS,
+    DATA_SOURCES,
+    LOGGERS,
+    METRICS,
+    POSTPROCESSORS,
+    PREPROCESSORS,
+    STRATEGIES,
+    TASKS,
+)
 
 
 @pytest.mark.parametrize("registry, base", [
     (PREPROCESSORS, Preprocessor), (POSTPROCESSORS, Postprocessor), (METRICS, Metric),
-    (TASKS, Task), (DATA_SOURCES, DataSource), (LOGGERS, ExperimentLogger),
+    (TASKS, Task), (DATA_SOURCES, DataSource), (LOGGERS, ExperimentLogger), (AUGMENTATIONS, Augmentation),
+    (STRATEGIES, DistributedContext),
 ])
 def test_built_in_components_inherit_their_base(registry, base):
     for name in registry:
@@ -48,7 +68,7 @@ def test_logger_needs_only_log_metrics():
     logger = Recorder()
     logger.log_config({"a": 1})
     logger.log_environment({})
-    logger.log_data_source({})
+    logger.log_data_source(DataSourceInfo(source="test"))
     logger.log_pipeline("runs/x/pipeline", "x")
     logger.log_metrics({"loss": 0.5}, step=1)
     logger.finish()
@@ -67,3 +87,8 @@ def test_task_needs_only_compute_loss_and_metrics():
     assert task.training_step(model, {"inputs": torch.ones(2, 3)})["loss"].item() == 1.0
     assert task.compute_metrics() == {}
     assert task.default_postprocessor() is None
+
+
+def test_data_source_info_rejects_unknown_fields():
+    with pytest.raises(ValueError, match="extra"):
+        DataSourceInfo(source="local", pth="typo")

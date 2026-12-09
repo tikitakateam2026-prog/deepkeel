@@ -56,6 +56,6 @@ def evaluate_from_config(cfg: ExperimentConfig, pipeline_uri: str, split: str = 
         preds.parent.mkdir(parents=True, exist_ok=True)
     metrics = evaluate(pipeline, datasets[split], TASKS.build(cfg.task), batch_size, cfg.data.num_workers, preds)
     if output_dir:
-        report = {"pipeline": str(pipeline_uri), "split": split, "data": source, "metrics": metrics}
+        report = {"pipeline": str(pipeline_uri), "split": split, "data": source.model_dump(mode="json") if source else None, "metrics": metrics}
         (Path(output_dir) / f"eval_{split}.json").write_text(json.dumps(report, indent=2, default=str))
     return metrics
