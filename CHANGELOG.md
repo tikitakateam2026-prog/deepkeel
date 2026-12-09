@@ -20,6 +20,13 @@ All notable changes are documented here. The project follows [Semantic Versionin
   pydantic model instead of a dict; loggers' `log_data_source` receives that model. Augmentations
   inherit `Augmentation`. `build_datasets`, `build_augment`, `build_source`, and `build_logger` check
   their argument and return types at runtime.
+- **Breaking:** constructor arguments are checked with pydantic. Registering a class validates its
+  `__init__` against its type hints (lax, so YAML values still work), and `Trainer`, `Pipeline`,
+  `Precision`, and `CheckpointManager` do the same; a wrong value raises `ValidationError` when the
+  object is built. `register(..., validate=False)` opts out for classes you do not own.
+- **Breaking:** `DistributedContext` and the strategies are pydantic models. `rank`, `local_rank`, and
+  `world_size` are validated fields, custom strategies declare their settings as fields instead of in
+  `__init__`, and unknown strategy arguments are rejected instead of ignored.
 
 ### Fixed
 - A `comet_artifact` data source given both `type` and `name` lost its `name` argument and failed to build.

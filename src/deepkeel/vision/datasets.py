@@ -6,6 +6,7 @@ import csv
 from pathlib import Path
 from typing import Any
 
+from deepkeel.core.interfaces import Augmentation, Preprocessor
 from deepkeel.core.registry import DATASETS
 from deepkeel.data.datasets import BaseDataset
 
@@ -16,7 +17,8 @@ IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
 class ImageFolderDataset(BaseDataset):
     """``<root>/<split>/<class_name>/*.jpg``. Class order is sorted unless ``classes`` is given."""
 
-    def __init__(self, root, split, preprocessor, augment=None, classes: list[str] | None = None):
+    def __init__(self, root: Path, split: str, preprocessor: Preprocessor, augment: Augmentation | None = None,
+                 classes: list[str] | None = None):
         super().__init__(root, split, preprocessor, augment)
         split_dir = Path(root) / split
         if not split_dir.is_dir():
@@ -41,8 +43,9 @@ class ImageFolderDataset(BaseDataset):
 class ImageCSVDataset(BaseDataset):
     """``<root>/<split>.csv`` with an image column (relative to ``<root>/<images_dir>``) and a label column."""
 
-    def __init__(self, root, split, preprocessor, augment=None, classes: list[str] | None = None,
-                 image_column: str = "image", label_column: str = "label", images_dir: str = "images"):
+    def __init__(self, root: Path, split: str, preprocessor: Preprocessor, augment: Augmentation | None = None,
+                 classes: list[str] | None = None, image_column: str = "image", label_column: str = "label",
+                 images_dir: str = "images"):
         super().__init__(root, split, preprocessor, augment)
         table = Path(root) / f"{split}.csv"
         if not table.exists():

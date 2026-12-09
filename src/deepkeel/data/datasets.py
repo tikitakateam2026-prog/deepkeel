@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import csv
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import torch
 
@@ -43,8 +43,9 @@ class BaseDataset(torch.utils.data.Dataset):
 class SyntheticClassification(BaseDataset):
     """Random features with a learnable rule. For tests, smoke runs, and benchmarking the loop."""
 
-    def __init__(self, root=None, split="train", preprocessor=None, augment=None, num_samples=512,
-                 in_features=16, num_classes=3, seed=0):
+    def __init__(self, root: Path | None = None, split: str = "train", preprocessor: Preprocessor | None = None,
+                 augment: Augmentation | None = None, num_samples: int = 512, in_features: int = 16,
+                 num_classes: int = 3, seed: int = 0):
         from deepkeel.data.preprocessing import IdentityPreprocessor
 
         super().__init__(root, split, preprocessor or IdentityPreprocessor(), augment)
@@ -64,8 +65,9 @@ class SyntheticClassification(BaseDataset):
 class CSVTable(BaseDataset):
     """A table per split (``<root>/<split>.csv``): numeric feature columns and one label column."""
 
-    def __init__(self, root, split, preprocessor, augment=None, label_column="label",
-                 feature_columns: list[str] | None = None, label_dtype: str = "long"):
+    def __init__(self, root: Path, split: str, preprocessor: Preprocessor, augment: Augmentation | None = None,
+                 label_column: str = "label", feature_columns: list[str] | None = None,
+                 label_dtype: Literal["long", "float"] = "long"):
         super().__init__(root, split, preprocessor, augment)
         with open(Path(root) / f"{split}.csv", newline="", encoding="utf-8") as f:
             rows = list(csv.DictReader(f))

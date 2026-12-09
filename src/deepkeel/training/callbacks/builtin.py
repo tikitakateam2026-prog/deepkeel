@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from typing import Any
+from typing import Any, Literal
 
 import torch
 
@@ -31,10 +31,8 @@ class ModelCheckpoint(Callback):
 
     order = 0
 
-    def __init__(self, monitor: str = "val/loss", mode: str = "min", every_n_epochs: int = 1,
+    def __init__(self, monitor: str = "val/loss", mode: Literal["min", "max"] = "min", every_n_epochs: int = 1,
                  save_best: bool = True, restore_best: bool = True):
-        if mode not in ("min", "max"):
-            raise ValueError("mode must be 'min' or 'max'")
         self.monitor, self.mode, self.every = monitor, mode, every_n_epochs
         self.save_best, self.restore_best = save_best, restore_best
         self.best: float | None = None
@@ -64,7 +62,8 @@ class ModelCheckpoint(Callback):
 
 @CALLBACKS.register("early_stopping")
 class EarlyStopping(Callback):
-    def __init__(self, monitor: str = "val/loss", mode: str = "min", patience: int = 5, min_delta: float = 0.0):
+    def __init__(self, monitor: str = "val/loss", mode: Literal["min", "max"] = "min", patience: int = 5,
+                 min_delta: float = 0.0):
         self.monitor, self.mode, self.patience, self.min_delta = monitor, mode, patience, min_delta
         self.best: float | None = None
         self.bad_epochs = 0

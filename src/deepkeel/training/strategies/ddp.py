@@ -7,10 +7,11 @@ import os
 import sys
 from collections.abc import Iterator
 from datetime import timedelta
-from typing import Any
+from typing import Any, ClassVar
 
 import torch
 import torch.distributed as dist
+from pydantic import Field
 from torch import nn
 from torch.nn.parallel import DistributedDataParallel
 from torch.utils.data import DistributedSampler, Sampler
@@ -44,12 +45,10 @@ class UnpaddedDistributedSampler(Sampler[int]):
 
 @STRATEGIES.register("ddp")
 class DDPStrategy(Strategy):
-    name = "ddp"
+    name: ClassVar[str] = "ddp"
 
-    def __init__(self, find_unused_parameters: bool = False, timeout_minutes: int = 30, **kwargs: Any):
-        super().__init__(**kwargs)
-        self.find_unused_parameters = find_unused_parameters
-        self.timeout = timedelta(minutes=timeout_minutes)
+    find_unused_parameters: bool = False
+    timeout_minutes: int = Field(30, ge=1, description="How long a collective waits for the other processes")
 
     def setup_environment(self) -> None:
         if self._ready:
@@ -65,7 +64,7 @@ class DDPStrategy(Strategy):
             torch.cuda.set_device(self.device)
         if not dist.is_initialized():
             backend = "nccl" if self.device.type == "cuda" and sys.platform != "win32" else "gloo"
-            dist.init_process_group(backend=backend, timeout=self.timeout)
+            dist.init_process_group(backend=backend, timeout=timedelta(minutes=self.timeout_minutes))
         self.rank, self.world_size = dist.get_rank(), dist.get_world_size()
         seed_everything(self.seed + self.rank, self.deterministic)
         log.info("Process group ready: %d processes, backend %s", self.world_size, dist.get_backend())

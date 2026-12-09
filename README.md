@@ -101,6 +101,12 @@ inherit the base classes exported by `deepkeel`: `Preprocessor`, `Augmentation`,
 `Metric`, `Task`, `DataSource`, and `ExperimentLogger`. A class that leaves out a required method fails when it is built, before training
 starts; optional methods have defaults.
 
+Registering a class makes pydantic check its constructor arguments against their type hints, so a wrong
+value fails when the component is built: `in_features: "eight"` raises a `ValidationError` naming the
+argument. Values from YAML still work (`1` for a float, a list for a tuple). Annotate every argument;
+an unannotated one is not checked. Register a class you do not own with `register(..., validate=False)`,
+since checking changes its `__init__` everywhere.
+
 ```python
 import torch
 from deepkeel import PREPROCESSORS, Preprocessor
@@ -117,8 +123,8 @@ class Scale(Preprocessor):
         return {"factor": self.factor}
 ```
 
-A data source's `prepare(strategy)` receives a `DistributedContext` (every training strategy is one; `None`
-outside training) and `describe()` returns a `DataSourceInfo`, a pydantic model with the fields that
+A data source's `prepare(strategy)` receives a `DistributedContext`, a pydantic model with the process's
+`rank`, `local_rank`, and `world_size` (every training strategy is one; `None` outside training) and `describe()` returns a `DataSourceInfo`, a pydantic model with the fields that
 identify the data:
 
 ```python

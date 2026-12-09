@@ -2,12 +2,13 @@
 
 from pathlib import Path
 
-from deepkeel import DATASETS, BaseDataset
+from deepkeel import DATASETS, Augmentation, BaseDataset, Preprocessor
 
 
 @DATASETS.register("{{ package_name }}")
 class ProjectDataset(BaseDataset):
-    def __init__(self, root: Path, split: str, preprocessor, augment=None):
+    # Arguments are checked against these type hints when the dataset is built.
+    def __init__(self, root: Path, split: str, preprocessor: Preprocessor, augment: Augmentation | None = None):
         super().__init__(root, split, preprocessor, augment)
         self.items = []  # TODO: list of (input, label) for this split, e.g. read root / f"{split}.csv"
 

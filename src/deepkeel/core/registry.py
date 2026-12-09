@@ -16,6 +16,8 @@ import difflib
 from collections.abc import Callable, Iterator, Mapping
 from typing import Any, TypeVar
 
+from deepkeel.core.validation import validate_constructor
+
 T = TypeVar("T")
 
 
@@ -26,10 +28,18 @@ class Registry:
         self.kind = kind
         self._items: dict[str, Callable[..., Any]] = {}
 
-    def register(self, name: str | None = None, *, override: bool = False) -> Callable[[T], T]:
-        """Decorator that registers a class or function under ``name`` (default: its own name)."""
+    def register(self, name: str | None = None, *, override: bool = False, validate: bool = True) -> Callable[[T], T]:
+        """Decorator that registers a class or function under ``name`` (default: its own name).
+
+        With ``validate`` (the default), the class's constructor or the function checks its
+        arguments against their type hints with pydantic, so a wrong value fails when the component
+        is built. Pass ``validate=False`` when registering a class you do not own (e.g. from torch),
+        since its ``__init__`` would be changed everywhere.
+        """
 
         def wrap(obj: T) -> T:
+            if validate:
+                obj = validate_constructor(obj)
             key = name or getattr(obj, "__name__", None)
             if not key:
                 raise ValueError(f"Cannot infer a name for {obj!r}; pass register('name').")

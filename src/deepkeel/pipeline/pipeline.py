@@ -28,6 +28,7 @@ from torch import nn
 from deepkeel.__about__ import __version__
 from deepkeel.core.interfaces import Postprocessor, Preprocessor
 from deepkeel.core.registry import POSTPROCESSORS, PREPROCESSORS, registry_name
+from deepkeel.core.validation import checked_init
 from deepkeel.models.builder import build_model
 from deepkeel.storage.uri import is_remote, resolve, upload
 from deepkeel.utils.logging import get_logger
@@ -53,6 +54,7 @@ def _default_device() -> str:
 
 
 class Pipeline:
+    @checked_init
     def __init__(self, preprocessor: Preprocessor, model: nn.Module, postprocessor: Postprocessor | None = None,
                  metadata: dict[str, Any] | None = None, device: str | torch.device | None = None,
                  precision: str | None = None):

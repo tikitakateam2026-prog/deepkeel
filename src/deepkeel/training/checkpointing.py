@@ -12,12 +12,14 @@ import re
 import shutil
 from pathlib import Path
 
+from deepkeel.core.validation import checked_init
 from deepkeel.training.strategies.base import Strategy
 
 _STEP = re.compile(r"^step-(\d+)")
 
 
 class CheckpointManager:
+    @checked_init
     def __init__(self, run_dir: str | Path, strategy: Strategy, keep_last: int = 3):
         self.dir = Path(run_dir) / "checkpoints"
         self.strategy = strategy

@@ -20,7 +20,7 @@ import threading
 import time
 from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import torch
 from torch import nn
@@ -28,8 +28,10 @@ from torch.utils.data import DataLoader
 
 from deepkeel.__about__ import __version__
 from deepkeel.config.schema import FinetuneConfig, OptimConfig, TrainerConfig
+from deepkeel.config.schema import Precision as PrecisionName
 from deepkeel.core.interfaces import ExperimentLogger, Task
 from deepkeel.core.types import Batch, Sample
+from deepkeel.core.validation import checked_init
 from deepkeel.data.loaders import build_dataloader
 from deepkeel.models.composite import model_blocks
 from deepkeel.models.finetune import apply_finetune, set_frozen_norm_eval, unwrap
@@ -80,6 +82,7 @@ class _CachedBatches:
 
 
 class Trainer:
+    @checked_init
     def __init__(
         self,
         task: Task,
@@ -87,8 +90,8 @@ class Trainer:
         strategy: str | Strategy = "auto",
         devices: int = 1,
         nodes: int = 1,
-        accelerator: str = "auto",
-        precision: str = "bf16-mixed",
+        accelerator: Literal["auto", "cuda", "cpu", "mps"] = "auto",
+        precision: PrecisionName = "bf16-mixed",
         batch_size: int = 32,
         eval_batch_size: int | None = None,
         max_epochs: int = 10,

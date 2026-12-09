@@ -62,7 +62,6 @@ def test_gradient_accumulation_matches_large_batch(tmp_path):
     torch.manual_seed(0)
     small = _trainer(tmp_path / "b", max_epochs=1, batch_size=16, grad_accumulation=4, grad_clip=None,
                      resume_from=None, seed=3)
-    small.strategy.build_sampler = big.strategy.build_sampler  # identical sample order
     m2 = small.fit(build_model(MODEL), train)
     for a, b in zip(m1.parameters(), m2.parameters(), strict=True):
         assert torch.allclose(a, b, atol=1e-4)
