@@ -103,7 +103,8 @@ def build_source(spec: dict[str, Any] | None) -> DataSource | None:
     if spec is None:
         return None
     spec = dict(spec)
-    kind = spec.pop("type", spec.pop("name", None))
+    # Only fall back to 'name' without a 'type': a comet artifact's 'name' is its own argument.
+    kind = spec.pop("type") if "type" in spec else spec.pop("name", None)
     if kind is None:
         raise KeyError("data.source needs a 'type', e.g. {type: comet_artifact, workspace: ..., name: ...}")
     return DATA_SOURCES.build(kind, **spec)

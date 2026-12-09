@@ -21,6 +21,9 @@ All notable changes are documented here. The project follows [Semantic Versionin
   inherit `Augmentation`. `build_datasets`, `build_augment`, `build_source`, and `build_logger` check
   their argument and return types at runtime.
 
+### Fixed
+- A `comet_artifact` data source given both `type` and `name` lost its `name` argument and failed to build.
+
 ## [0.1.0] - 2026-12-03
 
 First release: the core of the infrastructure, with the vision plugin.

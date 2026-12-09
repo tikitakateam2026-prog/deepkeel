@@ -61,3 +61,11 @@ def test_build_datasets_checks_argument_types(tmp_path):
 
     with pytest.raises(ValidationError, match="DistributedContext"):
         build_datasets(cfg, IdentityPreprocessor(), strategy="ddp")
+
+
+def test_build_source_keeps_a_name_argument(tmp_path):
+    from deepkeel.data.sources import CometSourceInfo, LocalSource, build_source
+
+    source = build_source({"type": "comet_artifact", "workspace": "team", "name": "defects", "version": "3"})
+    assert source.describe() == CometSourceInfo(workspace="team", name="defects", version="3")
+    assert isinstance(build_source({"name": "local", "path": str(tmp_path)}), LocalSource)
