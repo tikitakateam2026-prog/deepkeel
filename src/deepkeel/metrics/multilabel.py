@@ -13,8 +13,8 @@ class MultiLabelAccuracy(CountMetric):
     _names = ("correct", "total", "exact", "samples")
 
     def __init__(self, threshold: float = 0.5):
-        self.threshold = threshold
         super().__init__()
+        self.threshold = threshold
 
     def update(self, outputs, batch) -> None:
         pred = output_logits(outputs).sigmoid() >= self.threshold
@@ -23,6 +23,5 @@ class MultiLabelAccuracy(CountMetric):
                   exact=(pred == target).all(dim=-1).sum(), samples=target.shape[0])
 
     def compute(self) -> dict[str, float]:
-        s = self._synced()
-        return {"label_accuracy": float(s["correct"] / s["total"].clamp(min=1)),
-                "exact_match": float(s["exact"] / s["samples"].clamp(min=1))}
+        return {"label_accuracy": self._ratio(self.correct, self.total),
+                "exact_match": self._ratio(self.exact, self.samples)}

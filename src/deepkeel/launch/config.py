@@ -16,10 +16,10 @@ class LaunchConfig(BaseModel):
     backend: Literal["local", "ssh", "slurm"] = "local"
     nodes: list[str] | int = 1                   # ssh: host list (first is the master); slurm: node count
     gpus_per_node: int = Field(1, ge=1)
-    master_port: int = 29500
+    master_port: int = 29500                     # ssh
     env: dict[str, str] = Field(default_factory=dict)
     workdir: str | None = None                   # ssh: project folder on every node (default: current)
-    python: str = "python"                       # ssh: interpreter on the nodes
+    python: str = "python"                       # ssh, slurm: interpreter on the nodes
     partition: str | None = None                 # slurm
     account: str | None = None
     time: str = "24:00:00"

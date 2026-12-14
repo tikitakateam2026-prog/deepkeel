@@ -10,7 +10,7 @@ from __future__ import annotations
 from deepkeel.config.schema import ExperimentConfig
 
 # bytes per parameter: weights, gradients, optimizer state
-_WEIGHTS = {"32": 4, "bf16-mixed": 4, "fp16-mixed": 4, "bf16-true": 2}
+_WEIGHTS = {"32-true": 4, "bf16-mixed": 4, "16-mixed": 4, "bf16-true": 2, "64-true": 8}
 _OPTIM = {"adamw": 8, "adam": 8, "sgd": 4}
 
 

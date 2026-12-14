@@ -1,7 +1,8 @@
 """Data sources make data available as a local folder. Datasets only read that folder.
 
-Only one process per machine downloads; the others wait at a barrier, so 8 GPUs on a server
-never download the same dataset 8 times.
+``prepare`` downloads and ``root`` says where the data is. In training the data module calls
+``prepare`` from Lightning's ``prepare_data`` hook, which runs on one process per machine while the
+others wait, so 8 GPUs on a server never download the same dataset 8 times.
 """
 
 from __future__ import annotations
@@ -9,22 +10,13 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Literal
 
-from deepkeel.core.interfaces import DataSource, DataSourceInfo, DistributedContext
+from deepkeel.core.interfaces import DataSource, DataSourceInfo
 from deepkeel.core.registry import DATA_SOURCES
 from deepkeel.core.validation import checked
 from deepkeel.storage.uri import CometURI, resolve
 from deepkeel.utils.logging import get_logger
 
 log = get_logger(__name__)
-
-
-def _is_local_main(strategy: DistributedContext | None) -> bool:
-    return strategy is None or strategy.is_local_main
-
-
-def _barrier(strategy: DistributedContext | None) -> None:
-    if strategy is not None:
-        strategy.barrier()
 
 
 class LocalSourceInfo(DataSourceInfo):
@@ -51,7 +43,7 @@ class LocalSource(DataSource):
     def __init__(self, path: str):
         self.path = Path(path).expanduser()
 
-    def prepare(self, strategy: DistributedContext | None = None) -> Path:
+    def root(self) -> Path:
         if not self.path.exists():
             raise FileNotFoundError(f"Data folder does not exist: {self.path}")
         return self.path
@@ -67,11 +59,11 @@ class URISource(DataSource):
     def __init__(self, uri: str):
         self.uri = uri
 
-    def prepare(self, strategy: DistributedContext | None = None) -> Path:
-        if _is_local_main(strategy):
-            resolve(self.uri)
-        _barrier(strategy)
-        return resolve(self.uri)
+    def prepare(self) -> None:
+        resolve(self.uri)
+
+    def root(self) -> Path:
+        return resolve(self.uri)  # already in the cache after prepare
 
     def describe(self) -> URISourceInfo:
         return URISourceInfo(uri=self.uri)
@@ -84,14 +76,14 @@ class CometArtifactSource(DataSource):
     def __init__(self, workspace: str, name: str, version: str | None = None, alias: str | None = None):
         self.ref = CometURI("artifact", workspace, name, version or alias)
 
-    def prepare(self, strategy: DistributedContext | None = None) -> Path:
+    def prepare(self) -> None:
         uri = f"comet://{self.ref.workspace}/{self.ref.name}" + (f":{self.ref.version}" if self.ref.version else "")
-        if _is_local_main(strategy):
-            if self.ref.version is None:
-                log.warning("Dataset %s has no pinned version; using the latest. Pin it to reproduce runs.", self.ref.name)
-            path = resolve(uri, refresh=self.ref.version is None)
-            log.info("Dataset %s:%s ready at %s", self.ref.name, self.ref.version or "latest", path)
-        _barrier(strategy)
+        if self.ref.version is None:
+            log.warning("Dataset %s has no pinned version; using the latest. Pin it to reproduce runs.", self.ref.name)
+        path = resolve(uri, refresh=self.ref.version is None)
+        log.info("Dataset %s:%s ready at %s", self.ref.name, self.ref.version or "latest", path)
+
+    def root(self) -> Path:
         return self.ref.cache_path
 
     def describe(self) -> CometSourceInfo:

@@ -1,84 +1,59 @@
-"""The training loop.
+"""deepkeel's front door to ``lightning.Trainer``.
 
-It contains no distributed and no domain-specific code: strategies handle GPUs, tasks handle the
-problem, precision handles number formats, and callbacks add features around the loop. One loop
-for every project means every fix and speed-up reaches everyone.
-
-Python usage::
+PyTorch Lightning does the training: the loop, devices and strategies, precision, gradient
+accumulation and clipping, checkpoints, and callbacks. This class builds the Lightning trainer
+from deepkeel's validated settings, wraps your network and task in a ``TaskModule`` and your
+datasets in a ``DataModule``, and adds what a run needs around them: one folder per run, resuming
+by running the same command again, and the best weights restored at the end.
 
     trainer = Trainer(task=ClassificationTask(num_classes=5), precision="bf16-mixed", max_epochs=10)
     model = trainer.fit(model, train_dataset, val_dataset)
+
+The Lightning trainer is ``trainer.lightning``; anything it accepts can be passed through
+``lightning={...}``.
 """
 
 from __future__ import annotations
 
-import contextlib
-import math
-import signal
-import sys
-import threading
-import time
-from collections.abc import Callable, Iterable
+import warnings
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
 
+import lightning as L
 import torch
+from lightning.pytorch import Callback, LightningDataModule
+from lightning.pytorch import Trainer as LightningTrainer
+from lightning.pytorch.callbacks import ModelCheckpoint as LightningModelCheckpoint
+from lightning.pytorch.loggers import Logger
+from lightning.pytorch.strategies import ModelParallelStrategy
+from lightning.pytorch.strategies import Strategy as LightningStrategy
 from torch import nn
-from torch.utils.data import DataLoader
 
-from deepkeel.__about__ import __version__
-from deepkeel.config.schema import FinetuneConfig, OptimConfig, TrainerConfig
-from deepkeel.config.schema import Precision as PrecisionName
-from deepkeel.core.interfaces import ExperimentLogger, Task
+from deepkeel.config.schema import PRECISION_ALIASES, FinetuneConfig, OptimConfig, TrainerConfig
+from deepkeel.core.interfaces import Task
 from deepkeel.core.types import Batch, Sample
 from deepkeel.core.validation import checked_init
-from deepkeel.data.loaders import build_dataloader
-from deepkeel.models.composite import model_blocks
-from deepkeel.models.finetune import apply_finetune, set_frozen_norm_eval, unwrap
-from deepkeel.optim import build_optimizer, build_scheduler
+from deepkeel.data.datamodule import DataModule
+from deepkeel.models.finetune import unwrap
 from deepkeel.tracking.base import NoOpLogger
-from deepkeel.training.callbacks import Callback, CallbackList, ModelCheckpoint, ProgressiveUnfreeze
-from deepkeel.training.checkpointing import CheckpointManager
-from deepkeel.training.precision import Precision
-from deepkeel.training.strategies import Strategy, build_strategy
+from deepkeel.training.callbacks import ModelCheckpoint, ProgressiveUnfreeze
+from deepkeel.training.module import ShardedTaskModule, TaskModule
+from deepkeel.utils.distributed import is_main_process
 from deepkeel.utils.logging import get_logger
-from deepkeel.utils.repro import capture_rng_state, restore_rng_state
 
 log = get_logger(__name__)
 
-
-def apply_activation_checkpointing(model: nn.Module) -> int:
-    """Recompute each block's activations in backward instead of storing them. Returns #blocks wrapped."""
-    from torch.utils.checkpoint import checkpoint
-
-    blocks = model_blocks(unwrap(model))
-    for block in blocks:
-        original = block.forward
-
-        def forward(*args: Any, _original: Any = original, **kwargs: Any) -> Any:
-            return checkpoint(_original, *args, use_reentrant=False, **kwargs)
-
-        block.forward = forward  # type: ignore[method-assign]
-    if not blocks:
-        log.warning("activation_checkpointing is on, but the model exposes no blocks; nothing was wrapped.")
-    return len(blocks)
+# Running the same command again resumes in the same folder, which is the intended way to continue.
+warnings.filterwarnings("ignore", message="Checkpoint directory .* exists and is not empty")
 
 
-class _CachedBatches:
-    """The first N batches of a loader, replayed every epoch (overfit_batches)."""
-
-    def __init__(self, loader: Iterable[Any], n: int):
-        self.batches = []
-        for i, batch in enumerate(loader):
-            if i >= n:
-                break
-            self.batches.append(batch)
-
-    def __iter__(self):
-        return iter(self.batches)
-
-    def __len__(self) -> int:
-        return len(self.batches)
+def latest_checkpoint(run_dir: str | Path) -> Path | None:
+    """The checkpoint a run in ``run_dir`` resumes from: ``checkpoints/last.ckpt``, or a newer one
+    Lightning wrote when SLURM preempted the job."""
+    run_dir = Path(run_dir)
+    found = [p for p in (run_dir / "checkpoints" / "last.ckpt", *run_dir.glob("hpc_ckpt_*.ckpt")) if p.exists()]
+    return max(found, key=lambda p: p.stat().st_mtime) if found else None
 
 
 class Trainer:
@@ -87,11 +62,11 @@ class Trainer:
         self,
         task: Task,
         *,
-        strategy: str | Strategy = "auto",
+        strategy: str | LightningStrategy = "auto",
         devices: int = 1,
         nodes: int = 1,
-        accelerator: Literal["auto", "cuda", "cpu", "mps"] = "auto",
-        precision: PrecisionName = "bf16-mixed",
+        accelerator: Literal["auto", "cuda", "gpu", "cpu", "mps"] = "auto",
+        precision: str = "bf16-mixed",
         batch_size: int = 32,
         eval_batch_size: int | None = None,
         max_epochs: int = 10,
@@ -103,7 +78,7 @@ class Trainer:
         optim: OptimConfig | dict[str, Any] | None = None,
         finetune: FinetuneConfig | dict[str, Any] | None = None,
         callbacks: list[Callback] | None = None,
-        logger: ExperimentLogger | None = None,
+        logger: Logger | None = None,
         output_dir: str | Path = "runs/default",
         keep_last: int = 3,
         resume_from: str | None = "auto",
@@ -118,319 +93,180 @@ class Trainer:
         pin_memory: bool = True,
         collate_fn: Callable[[list[Sample]], Batch] | None = None,
         config: dict[str, Any] | None = None,
+        lightning: dict[str, Any] | None = None,
     ):
         self.task = task
-        self.strategy = strategy if isinstance(strategy, Strategy) else build_strategy(
-            strategy, accelerator=accelerator, seed=seed, deterministic=deterministic,
-            sync_batchnorm=sync_batchnorm, nodes=nodes, devices=devices)
-        self.precision_name = precision
-        self.batch_size, self.eval_batch_size = batch_size, eval_batch_size or batch_size
-        self.max_epochs = 1 if fast_dev_run else max_epochs
-        self.max_steps = max_steps
-        self.accumulation = grad_accumulation
-        self.grad_clip = grad_clip
-        self.val_every = val_every_n_epochs
-        self.log_every = log_every_n_steps
+        self.batch_size, self.eval_batch_size = batch_size, eval_batch_size
         self.optim_cfg = optim if isinstance(optim, OptimConfig) else OptimConfig(**(optim or {}))
         self.finetune = finetune if isinstance(finetune, FinetuneConfig) else FinetuneConfig(**(finetune or {}))
-        self.callbacks = CallbackList(callbacks)
-        self.logger = logger
         self.output_dir = Path(output_dir)
-        self.checkpoints = CheckpointManager(self.output_dir, self.strategy, keep_last)
         self.resume_from = None if fast_dev_run else resume_from
-        self.compile = compile
-        self.activation_checkpointing = activation_checkpointing
-        self.fast_dev_run = fast_dev_run
-        self.limit_batches = 2 if fast_dev_run else None
-        self.overfit_batches = overfit_batches
+        self.seed, self.compile, self.activation_checkpointing = seed, compile, activation_checkpointing
         self.num_workers, self.pin_memory, self.collate_fn = num_workers, pin_memory, collate_fn
         self.config = config or {}
+        # Only the main process logs, as with Lightning's own loggers.
+        self.logger = logger if is_main_process() and not isinstance(logger, NoOpLogger) else None
 
-        self.model: nn.Module | None = None
-        self.optimizer: torch.optim.Optimizer | None = None
-        self.scheduler: Any = None
-        self.precision: Precision | None = None
-        self.epoch = 0
-        self.global_step = 0
-        self.batches_done = 0  # in the current epoch, for exact mid-epoch resume
-        self.should_stop = False
-        self._epoch_complete = False  # checkpoints taken after an epoch resume at the next one
+        callbacks = list(callbacks or [])
+        for callback in callbacks:
+            if isinstance(callback, LightningModelCheckpoint) and callback.dirpath is None:
+                callback.dirpath = str(self.output_dir / "checkpoints")
+        if self.finetune.unfreeze_at_epoch and not any(isinstance(c, ProgressiveUnfreeze) for c in callbacks):
+            callbacks.append(ProgressiveUnfreeze(self.finetune.unfreeze_at_epoch))
+        if not fast_dev_run:
+            # Always on: the last ``keep_last`` epochs plus ``last.ckpt``, which is what a rerun resumes from.
+            callbacks.append(ModelCheckpoint(
+                dirpath=self.output_dir / "checkpoints", filename="step{step:08d}", monitor="step", mode="max",
+                save_top_k=keep_last, save_last="link", save_on_train_epoch_end=True, restore_best=False,
+            ))
+
+        strategy, devices = _lightning_strategy(strategy, devices, nodes)
+        self.sharded = isinstance(strategy, ModelParallelStrategy)
+        settings: dict[str, Any] = {
+            "accelerator": accelerator,
+            "strategy": strategy,
+            "devices": devices,
+            "num_nodes": nodes,
+            "precision": _lightning_precision(precision, accelerator),
+            "logger": self.logger or False,
+            "callbacks": callbacks,
+            "max_epochs": max_epochs,
+            "max_steps": max_steps or -1,
+            "accumulate_grad_batches": grad_accumulation,
+            "gradient_clip_val": grad_clip,
+            "check_val_every_n_epoch": val_every_n_epochs,
+            "log_every_n_steps": log_every_n_steps,
+            "deterministic": "warn" if deterministic else False,
+            "sync_batchnorm": sync_batchnorm,
+            "fast_dev_run": fast_dev_run,
+            "overfit_batches": overfit_batches,
+            "default_root_dir": str(self.output_dir),
+        }
+        settings.update(lightning or {})
+        self.lightning = LightningTrainer(**settings)
+
+        self.module: TaskModule | None = None
+        self.datamodule: LightningDataModule | None = None
         self.resumed_from: Path | None = None
-        self.resumed_tracking_key: str | None = None
-        self._preempted = threading.Event()
-        self._val_loader: Any = None
 
     @classmethod
     def from_config(cls, cfg: TrainerConfig, task: Task, **kwargs: Any) -> Trainer:
-        """Build from the ``trainer`` config section. Keyword arguments override it
-        (for example an already set-up ``strategy`` object)."""
+        """Build from the ``trainer`` config section. Keyword arguments override it."""
         values = cfg.model_dump()
         values.update(kwargs)
         return cls(task, **values)
 
-    # ------------------------------------------------------------------------------------ data
-    def _loader(self, data: Any, train: bool) -> Any:
-        if data is None or isinstance(data, (DataLoader, _CachedBatches)):
-            return data
-        sampler = self.strategy.build_sampler(data, shuffle=train, train=train)
-        collate = self.collate_fn or getattr(data, "collate_fn", None)
-        if collate is None and hasattr(data, "pre") and hasattr(data.pre, "collate"):
-            collate = data.pre.collate
-        return build_dataloader(data, self.batch_size if train else self.eval_batch_size, sampler=sampler,
-                                collate_fn=collate, num_workers=self.num_workers,
-                                pin_memory=self.pin_memory and self.strategy.device.type == "cuda", train=train)
+    # ------------------------------------------------------------------------------------ state
+    @property
+    def epoch(self) -> int:
+        """Epochs completed so far."""
+        return self.lightning.current_epoch
 
-    @staticmethod
-    def _set_epoch(loader: Any, epoch: int) -> None:
-        sampler = getattr(loader, "sampler", None)
-        if hasattr(sampler, "set_epoch"):
-            sampler.set_epoch(epoch)
+    @property
+    def global_step(self) -> int:
+        """Optimizer steps taken so far."""
+        return self.lightning.global_step
 
-    # ------------------------------------------------------------------------------------ fit
-    def _effective_logger(self) -> ExperimentLogger:
-        if self.logger is None or not self.strategy.is_main_process:
-            return NoOpLogger()
-        return self.logger
+    @property
+    def is_main_process(self) -> bool:
+        """True on exactly one process of the run: the one that writes files."""
+        return self.lightning.is_global_zero
 
-    def _install_preemption_handler(self) -> None:
-        if sys.platform == "win32" or threading.current_thread() is not threading.main_thread():
-            return
+    @property
+    def interrupted(self) -> bool:
+        """True when training was stopped from outside (Ctrl+C, a preempted job)."""
+        return self.lightning.interrupted
 
-        def handler(signum: int, frame: Any) -> None:
-            log.warning("Received signal %d: saving a checkpoint and stopping", signum)
-            self._preempted.set()
+    # ------------------------------------------------------------------------------------- fit
+    def fit(self, model: nn.Module, train_data: Any = None, val_data: Any = None, *,
+            datamodule: LightningDataModule | None = None) -> nn.Module:
+        """Train ``model`` on datasets (or DataLoaders), or on a ``datamodule``. Returns the trained model."""
+        L.seed_everything(self.seed, workers=True, verbose=False)
+        module_cls = ShardedTaskModule if self.sharded else TaskModule
+        self.module = module_cls(model, self.task, self.optim_cfg, self.finetune, compile=self.compile,
+                                 activation_checkpointing=self.activation_checkpointing, config=self.config)
+        self.datamodule = datamodule if datamodule is not None else self._datamodule(train_data, val_data)
 
-        signal.signal(signal.SIGTERM, handler)
-        if hasattr(signal, "SIGUSR1"):
-            signal.signal(signal.SIGUSR1, handler)  # SLURM --signal=USR1@<seconds>
+        self.resumed_from = self._resume_path()
+        if self.resumed_from is not None:
+            log.info("Resuming from %s", self.resumed_from)
+        # weights_only=False: the checkpoint is this run's own, and it also holds optimizer and callback state.
+        self.lightning.fit(self.module, datamodule=self.datamodule, weights_only=False,
+                           ckpt_path=str(self.resumed_from) if self.resumed_from else None)
+        self._restore_best()
+        return unwrap(self.module.model)
 
-    def setup(self, model: nn.Module) -> nn.Module:
-        """Prepare the model: fine-tuning rules, precision, wrapping. Called by ``fit``."""
-        s = self.strategy
-        s.setup_environment()
-        self.precision = Precision(self.precision_name, s.device, sharded=s.sharded)
-
-        model = apply_finetune(model, self.finetune)
-        model = self.precision.convert_model(model)
-        if self.activation_checkpointing:
-            n = apply_activation_checkpointing(model)
-            log.info("Activation checkpointing on %d blocks", n)
-        if self.finetune.unfreeze_at_epoch and not self.callbacks.has(ProgressiveUnfreeze):
-            self.callbacks.add(ProgressiveUnfreeze(self.finetune.unfreeze_at_epoch))
-        if not self.callbacks.has(ModelCheckpoint) and not self.fast_dev_run:
-            self.callbacks.add(ModelCheckpoint(save_best=False))
-        self.model = s.wrap_model(model, self.precision)
-        if self.compile:
-            self.model = torch.compile(self.model)
-        return self.model
-
-    def fit(self, model: nn.Module, train_data: Any, val_data: Any = None) -> nn.Module:
-        """Train ``model``. Returns the trained (unwrapped) model."""
-        self.setup(model)
-        s, logger = self.strategy, self._effective_logger()
-        train_loader = self._loader(train_data, train=True)
-        val_loader = self._loader(val_data, train=False)
-        if self.overfit_batches:
-            train_loader = _CachedBatches(train_loader, self.overfit_batches)
-            val_loader = train_loader
-            log.info("Overfitting %d batch(es): train loss should approach zero", self.overfit_batches)
-        self._val_loader = val_loader
-
-        batches_per_epoch = len(train_loader) if hasattr(train_loader, "__len__") else None
-        if self.limit_batches and batches_per_epoch:
-            batches_per_epoch = min(batches_per_epoch, self.limit_batches)
-        steps_per_epoch = math.ceil(batches_per_epoch / self.accumulation) if batches_per_epoch else None
-        total_steps = self.max_steps or (steps_per_epoch * self.max_epochs if steps_per_epoch else None)
-        if total_steps is None:
-            raise ValueError("The training data has no length; set trainer.max_steps")
-
-        self.optimizer = build_optimizer(self.model, self.optim_cfg, self.finetune)
-        self.scheduler = build_scheduler(self.optimizer, self.optim_cfg, total_steps)
-
-        resume = self.checkpoints.resolve_resume(self.resume_from)
-        if resume is not None:
-            self.load_checkpoint(resume)
-            self.resumed_from = resume
-            log.info("Resumed from %s (epoch %d, step %d)", resume, self.epoch, self.global_step)
-
-        self._install_preemption_handler()
-        self.callbacks.call("on_fit_start", self, self.model)
-        start_epoch = self.epoch
-        log.info("Training: %d epochs, %s steps/epoch, %d process(es), precision %s, strategy %s",
-                 self.max_epochs, steps_per_epoch, s.world_size, self.precision.name, s.name)
-
-        window_loss, window_samples, window_start = 0.0, 0, time.perf_counter()
-        for epoch in range(start_epoch, self.max_epochs):
-            self.epoch = epoch
-            self._epoch_complete = False
-            self._set_epoch(train_loader, epoch)
-            self.model.train()
-            set_frozen_norm_eval(self.model)
-            self.callbacks.call("on_train_epoch_start", self, self.model, epoch)
-            skip = self.batches_done
-            n_batches = batches_per_epoch or 0
-
-            for i, batch in enumerate(train_loader):
-                if self.limit_batches and i >= self.limit_batches:
-                    break
-                if i < skip:
-                    continue  # already trained on before the interruption
-                batch = s.to_device(batch)
-                boundary = (i + 1) % self.accumulation == 0 or (n_batches and i + 1 == n_batches)
-                sync = contextlib.nullcontext() if boundary else s.no_sync(self.model)
-                with sync:
-                    with self.precision.forward_context():
-                        loss = self.task.training_step(self.model, batch)["loss"]
-                    if not torch.isfinite(loss):
-                        raise FloatingPointError(
-                            f"Loss is {loss.item()} at epoch {epoch}, batch {i}, step {self.global_step}. "
-                            "Try a lower learning rate, grad_clip, or precision=32 to debug."
-                        )
-                    self.precision.backward(loss / self.accumulation)
-                window_loss += float(loss.detach())
-                window_samples += _batch_size(batch)
-                self.batches_done = i + 1
-
-                if boundary:
-                    grad_norm = self.precision.clip_and_step(self.optimizer, self.grad_clip)
-                    self.scheduler.step()
-                    self.optimizer.zero_grad(set_to_none=True)
-                    self.global_step += 1
-                    self.callbacks.call("on_train_step_end", self, self.model, float(loss.detach()))
-                    if self.global_step % self.log_every == 0:
-                        elapsed = max(time.perf_counter() - window_start, 1e-9)
-                        metrics = {
-                            "train/loss": window_loss / max(1, self.log_every * self.accumulation),
-                            "train/lr": self.optimizer.param_groups[0]["lr"],
-                            "train/samples_per_sec": window_samples * s.world_size / elapsed,
-                        }
-                        if grad_norm is not None:
-                            metrics["train/grad_norm"] = grad_norm
-                        if s.device.type == "cuda":
-                            metrics["system/max_memory_gb"] = torch.cuda.max_memory_allocated(s.device) / 1e9
-                        logger.log_metrics(metrics, step=self.global_step, epoch=epoch)
-                        log.info("epoch %d step %d | loss %.4f | lr %.2e | %.0f samples/s", epoch, self.global_step,
-                                 metrics["train/loss"], metrics["train/lr"], metrics["train/samples_per_sec"])
-                        window_loss, window_samples, window_start = 0.0, 0, time.perf_counter()
-                    if self.max_steps and self.global_step >= self.max_steps:
-                        self.should_stop = True
-                        break
-
-                if self._preempted.is_set():
-                    self.save_checkpoint()
-                    log.warning("Checkpoint saved after preemption; exiting. Run the same command to resume.")
-                    logger.finish()
-                    return unwrap(self.model)
-
-            self.batches_done = 0
-            self._epoch_complete = True
-            self.callbacks.call("on_train_epoch_end", self, self.model, epoch)
-            metrics: dict[str, float] = {}
-            if val_loader is not None and ((epoch + 1) % self.val_every == 0 or epoch + 1 == self.max_epochs):
-                metrics = self.validate()
-                logger.log_metrics(metrics, step=self.global_step, epoch=epoch)
-            self.callbacks.call("on_validation_end", self, self.model, metrics)
-            if self.should_stop:
-                break
-
-        self.callbacks.call("on_fit_end", self, self.model)
-        return unwrap(self.model)
-
-    # ------------------------------------------------------------------------------- validate
-    @torch.inference_mode()
     def validate(self, model: nn.Module | None = None, val_data: Any = None) -> dict[str, float]:
-        self.strategy.setup_environment()
-        model = model or self.model
-        loader = self._loader(val_data, train=False) if val_data is not None else self._val_loader
-        if loader is None or model is None:
+        """Metrics on the validation data: of the model being trained, or of ``model`` on ``val_data``."""
+        module = self.module
+        if model is not None:
+            module = (ShardedTaskModule if self.sharded else TaskModule)(model, self.task)
+        datamodule = self._datamodule(None, val_data) if val_data is not None else self.datamodule
+        if module is None or datamodule is None:
             return {}
-        if self.precision is None:
-            self.precision = Precision(self.precision_name, self.strategy.device, sharded=self.strategy.sharded)
-        model.eval()
-        self.task.reset_metrics()
-        self.callbacks.call("on_validation_start", self, model)
-        loss_sum = torch.zeros((), dtype=torch.float64)
-        count = torch.zeros((), dtype=torch.float64)
-        for i, batch in enumerate(loader):
-            if self.limit_batches and i >= self.limit_batches:
-                break
-            batch = self.strategy.to_device(batch)
-            with self.precision.forward_context():
-                loss = self.task.validation_step(model, batch)["loss"]
-            n = _batch_size(batch)
-            loss_sum += float(loss) * n
-            count += n
-        totals = self.strategy.all_reduce(torch.stack([loss_sum, count]), "sum")
-        metrics = {"val/loss": float(totals[0] / totals[1].clamp(min=1))}
-        metrics.update({f"val/{k}": v for k, v in self.task.compute_metrics().items()})
-        self.callbacks.call("on_after_validation", self, model)
-        model.train()
-        set_frozen_norm_eval(model)
-        return metrics
-
-    # ----------------------------------------------------------------------------- checkpoints
-    def _extra_state(self) -> dict[str, Any]:
-        return {
-            "epoch": self.epoch + 1 if self._epoch_complete else self.epoch,  # the epoch to run next
-            "global_step": self.global_step,
-            "batches_done": self.batches_done,
-            "scheduler": self.scheduler.state_dict() if self.scheduler is not None else None,
-            "precision": self.precision.state_dict() if self.precision is not None else {},
-            "rng": capture_rng_state(),
-            "callbacks": self.callbacks.state_dict(),
-            "tracking_key": getattr(self.logger, "experiment_key", None),
-            "deepkeel_version": __version__,
-            "config": self.config,
-        }
-
-    def save_checkpoint(self, best: bool = False) -> Path | None:
-        """Collective: call on every rank. Rank 0 (or every rank, for FSDP) writes."""
-        if self.fast_dev_run or self.model is None:
-            return None
-        path = self.checkpoints.best_path if best else self.checkpoints.step_path(self.global_step)
-        self.strategy.save_checkpoint(path, self.model, None if best else self.optimizer, self._extra_state())
-        if not best:
-            self.checkpoints.prune()
-        return path
-
-    def load_checkpoint(self, path: str | Path, weights_only: bool = False) -> None:
-        """Restore a checkpoint. ``weights_only`` restores weights and callback state but not progress."""
-        extra = self.strategy.load_checkpoint(Path(path), self.model, None if weights_only else self.optimizer)
-        self.callbacks.load_state_dict(extra.get("callbacks", {}))
-        if weights_only:
-            return
-        self.epoch = int(extra.get("epoch", 0))
-        self.global_step = int(extra.get("global_step", 0))
-        self.batches_done = int(extra.get("batches_done", 0))
-        if extra.get("scheduler") and self.scheduler is not None:
-            self.scheduler.load_state_dict(extra["scheduler"])
-        if self.precision is not None:
-            self.precision.load_state_dict(extra.get("precision", {}))
-        if extra.get("rng"):
-            restore_rng_state(extra["rng"])
-        self.resumed_tracking_key = extra.get("tracking_key")
+        if isinstance(datamodule, DataModule) and datamodule.val_dataset is None and not self.lightning.overfit_batches:
+            return {}
+        results = self.lightning.validate(module, datamodule=datamodule, verbose=False)
+        return dict(results[0]) if results else {}
 
     def final_state_dict(self) -> dict[str, torch.Tensor]:
-        """Full unsharded weights of the trained model (collective under FSDP)."""
-        return self.strategy.model_state_dict(self.model)
+        """Full weights of the trained network on CPU (with FSDP: call it on every process)."""
+        if self.module is None:
+            raise RuntimeError("Nothing was trained yet: call fit() first.")
+        network = unwrap(self.module.model)
+        if self.sharded:
+            from torch.distributed.checkpoint.state_dict import StateDictOptions, get_model_state_dict
+
+            return get_model_state_dict(network, options=StateDictOptions(full_state_dict=True, cpu_offload=True))
+        return {k: v.detach().cpu() for k, v in network.state_dict().items()}
+
+    # --------------------------------------------------------------------------------- helpers
+    def _datamodule(self, train_data: Any, val_data: Any) -> DataModule:
+        return DataModule(train_data, val_data, batch_size=self.batch_size, eval_batch_size=self.eval_batch_size,
+                          num_workers=self.num_workers, pin_memory=self.pin_memory, collate_fn=self.collate_fn,
+                          seed=self.seed)
+
+    def _resume_path(self) -> Path | None:
+        if not self.resume_from:
+            return None
+        if self.resume_from == "auto":
+            return latest_checkpoint(self.output_dir)
+        path = Path(self.resume_from)
+        if not path.exists():
+            raise FileNotFoundError(f"resume_from checkpoint not found: {path}")
+        return path
+
+    def _restore_best(self) -> None:
+        """Load the best checkpoint's weights, if a ``ModelCheckpoint`` asks for it."""
+        if self.module is None or self.lightning.fast_dev_run or self.lightning.interrupted:
+            return
+        for callback in self.lightning.checkpoint_callbacks:
+            best = getattr(callback, "best_model_path", "")
+            if not getattr(callback, "restore_best", False) or not best or not Path(best).exists():
+                continue
+            if self.sharded:
+                log.warning("restore_best is not supported with fsdp/hsdp yet; keeping the final weights.")
+                return
+            self.module.load_state_dict(torch.load(best, map_location="cpu", weights_only=False)["state_dict"])
+            log.info("Restored best weights (%s = %.5f)", callback.monitor, float(callback.best_model_score))
+            return
 
 
-def _batch_size(batch: Any) -> int:
-    if isinstance(batch, dict):
-        for value in batch.values():
-            if isinstance(value, torch.Tensor) and value.ndim > 0:
-                return int(value.shape[0])
-    return 1
+def _lightning_strategy(strategy: str | LightningStrategy, devices: int, nodes: int) -> tuple[Any, int]:
+    """deepkeel's strategy names as Lightning strategies. Other names are Lightning's own."""
+    if strategy == "single":
+        return "auto", 1
+    if strategy == "fsdp":  # shard over every process of the run
+        return ModelParallelStrategy(data_parallel_size=devices * nodes, tensor_parallel_size=1), devices
+    if strategy == "hsdp":  # shard inside each node, replicate across nodes
+        return ModelParallelStrategy(data_parallel_size=nodes, tensor_parallel_size=devices), devices
+    return strategy, devices
 
 
-def peek_tracking_key(path: str | Path | None) -> str | None:
-    """Read the experiment key stored in a checkpoint without loading weights (to resume tracking)."""
-    if path is None:
-        return None
-    path = Path(path)
-    extra_file = path / "extra.pt" if path.is_dir() else path
-    try:
-        state = torch.load(extra_file, map_location="cpu", weights_only=True, mmap=True)
-    except Exception:  # noqa: BLE001 - a missing key only means a new experiment
-        return None
-    return state.get("tracking_key")
+def _lightning_precision(precision: str, accelerator: str) -> str:
+    precision = PRECISION_ALIASES.get(precision, precision)
+    on_cuda = accelerator in ("auto", "cuda", "gpu") and torch.cuda.is_available()
+    if precision == "bf16-mixed" and on_cuda and not torch.cuda.is_bf16_supported():
+        log.warning("This GPU does not support bf16; falling back to 16-mixed.")
+        return "16-mixed"
+    return precision

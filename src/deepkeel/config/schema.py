@@ -12,8 +12,13 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-Precision = Literal["32", "bf16-mixed", "fp16-mixed", "bf16-true"]
-StrategyName = Literal["auto", "single", "ddp", "fsdp", "hsdp"]
+# The names PyTorch Lightning uses. The older deepkeel spellings are still read.
+Precision = Literal["32-true", "16-mixed", "bf16-mixed", "bf16-true", "64-true"]
+PRECISION_ALIASES = {"32": "32-true", "fp16-mixed": "16-mixed", "16": "16-mixed", "bf16": "bf16-mixed", "64": "64-true"}
+# ``single`` is one process; ``fsdp`` and ``hsdp`` are FSDP2 through Lightning's ModelParallelStrategy;
+# the rest are Lightning's own strategy names.
+StrategyName = Literal["auto", "single", "ddp", "ddp_spawn", "ddp_notebook", "ddp_find_unused_parameters_true",
+                       "fsdp", "hsdp", "deepspeed"]
 
 
 class _Strict(BaseModel):
@@ -53,10 +58,13 @@ class OptimConfig(_Strict):
 
 
 class TrainerConfig(_Strict):
+    """How to train. The training itself is done by ``lightning.Trainer``; ``lightning`` passes
+    any of its other arguments through unchanged."""
+
     strategy: StrategyName = "auto"
     devices: int = Field(1, ge=1, description="GPUs per node")
     nodes: int = Field(1, ge=1)
-    accelerator: Literal["auto", "cuda", "cpu", "mps"] = "auto"
+    accelerator: Literal["auto", "cuda", "gpu", "cpu", "mps"] = "auto"
     precision: Precision = "bf16-mixed"
     batch_size: int = Field(32, ge=1, description="Per GPU")
     eval_batch_size: int | None = None
@@ -74,10 +82,19 @@ class TrainerConfig(_Strict):
     sync_batchnorm: bool = False
     fast_dev_run: bool = False
     overfit_batches: int = Field(0, ge=0)
+    lightning: dict[str, Any] = Field(
+        default_factory=dict,
+        description="Extra lightning.Trainer arguments, e.g. {profiler: simple, val_check_interval: 0.5}",
+    )
+
+    @field_validator("precision", mode="before")
+    @classmethod
+    def _precision_name(cls, v: Any) -> Any:
+        return PRECISION_ALIASES.get(str(v), v)
 
 
 class TrackingConfig(_Strict):
-    backend: Literal["local", "comet", "none"] = "local"
+    backend: Literal["local", "comet", "csv", "tensorboard", "none"] = "local"
     workspace: str | None = None
     project: str | None = None
     experiment_name: str | None = None
@@ -87,7 +104,7 @@ class TrackingConfig(_Strict):
 
 class OutputConfig(_Strict):
     dir: str = "runs/default"
-    keep_last: int = Field(3, ge=1)
+    keep_last: int = Field(3, ge=1, description="Epoch checkpoints kept for resuming")
     save_pipeline: bool = True
     register_model: str | None = None
 

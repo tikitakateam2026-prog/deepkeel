@@ -17,6 +17,18 @@ def test_defaults_and_overrides():
     assert cfg.trainer.precision == "bf16-mixed"
 
 
+def test_precision_uses_lightning_names_and_reads_the_old_ones():
+    assert load_config(BASE, ["trainer.precision=16-mixed"]).trainer.precision == "16-mixed"
+    assert load_config(BASE, ["trainer.precision=32"]).trainer.precision == "32-true"
+    assert load_config(BASE, ["trainer.precision=fp16-mixed"]).trainer.precision == "16-mixed"
+
+
+def test_lightning_arguments_pass_through():
+    cfg = load_config(BASE, ["trainer.lightning={val_check_interval: 0.5}", "trainer.strategy=ddp_spawn"])
+    assert cfg.trainer.lightning == {"val_check_interval": 0.5}
+    assert cfg.trainer.strategy == "ddp_spawn"
+
+
 def test_overrides_do_not_change_the_given_dict():
     load_config(BASE, ["data.dataset.num_samples=7", "trainer.fast_dev_run=true"])
     assert BASE["data"] == {"dataset": {"name": "synthetic_classification"}} and "trainer" not in BASE

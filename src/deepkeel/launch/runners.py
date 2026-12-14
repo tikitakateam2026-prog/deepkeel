@@ -1,7 +1,9 @@
-"""Start one training process per GPU: locally, on several servers over SSH, or as a SLURM job.
+"""Start training on the hardware a launch file describes: this machine, several servers over
+SSH, or a SLURM job.
 
-Every backend ends up running ``torchrun ... -m deepkeel.cli.main train <config> <overrides>`` on each
-node, so the training code sees the same environment (RANK, LOCAL_RANK, WORLD_SIZE) everywhere.
+On one machine and under SLURM, Lightning starts and connects the processes itself (under SLURM
+it also saves a checkpoint and requeues the job when it is preempted). Over SSH there is no
+scheduler, so each server runs ``torchrun``, whose environment Lightning recognises.
 """
 
 from __future__ import annotations
@@ -34,9 +36,10 @@ def train_args(config: str, overrides: list[str]) -> list[str]:
     return ["-m", "deepkeel.cli.main", "train", config, *overrides]
 
 
-def run_local(nproc: int, config: str, overrides: list[str], env: dict[str, str] | None = None) -> int:
-    cmd = [sys.executable, *torchrun_args(nproc), *train_args(config, overrides)]
-    log.info("Starting %d processes: %s", nproc, " ".join(cmd))
+def run_local(config: str, overrides: list[str], env: dict[str, str] | None = None) -> int:
+    """Train on this machine with the launch file's environment. Lightning starts one process per GPU."""
+    cmd = [sys.executable, *train_args(config, overrides)]
+    log.info("Starting: %s", " ".join(cmd))
     return subprocess.call(cmd, env={**os.environ, **(env or {})})
 
 
@@ -70,17 +73,14 @@ def run_ssh(launch: LaunchConfig, config: str, overrides: list[str]) -> int:
 SBATCH = """#!/bin/bash
 #SBATCH --job-name={job_name}
 #SBATCH --nodes={nodes}
-#SBATCH --ntasks-per-node=1
+#SBATCH --ntasks-per-node={gpus}
 #SBATCH --gpus-per-node={gpus}
 #SBATCH --time={time}
-#SBATCH --signal=USR1@120
+#SBATCH --signal=SIGUSR1@120
 {optional}
 {setup}
-export MASTER_ADDR=$(scontrol show hostnames "$SLURM_JOB_NODELIST" | head -n 1)
 {env}
-srun python -m torch.distributed.run --nnodes={nodes} --nproc_per_node={gpus} \\
-    --rdzv_backend=c10d --rdzv_endpoint=$MASTER_ADDR:{port} \\
-    -m deepkeel.cli.main train {config} {overrides}
+srun {python} -m deepkeel.cli.main train {config} {overrides}
 """
 
 
@@ -97,7 +97,7 @@ def render_sbatch(launch: LaunchConfig, config: str, overrides: list[str]) -> st
         job_name=launch.job_name or Path(config).stem, nodes=launch.num_nodes, gpus=launch.gpus_per_node,
         time=launch.time, optional="\n".join(optional), setup="\n".join(launch.setup),
         env="\n".join(f"export {k}={shlex.quote(v)}" for k, v in launch.env.items()),
-        port=launch.master_port, config=shlex.quote(config), overrides=" ".join(shlex.quote(o) for o in overrides),
+        python=launch.python, config=shlex.quote(config), overrides=" ".join(shlex.quote(o) for o in overrides),
     )
 
 
@@ -115,7 +115,7 @@ def launch_training(launch: LaunchConfig, config: str, overrides: list[str], dry
     # The experiment must know the hardware it runs on.
     overrides = [*overrides, f"trainer.nodes={launch.num_nodes}", f"trainer.devices={launch.gpus_per_node}"]
     if launch.backend == "local":
-        return run_local(launch.gpus_per_node, config, overrides, launch.env)
+        return run_local(config, overrides, launch.env)
     if launch.backend == "ssh":
         return run_ssh(launch, config, overrides)
     return run_slurm(launch, config, overrides, dry_run=dry_run)

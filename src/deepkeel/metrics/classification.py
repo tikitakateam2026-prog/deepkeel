@@ -7,7 +7,6 @@ from deepkeel.core.registry import METRICS
 from deepkeel.core.types import LABELS
 from deepkeel.metrics.base import CountMetric
 from deepkeel.models.composite import output_logits
-from deepkeel.utils.distributed import all_reduce, reduction_device
 
 
 @METRICS.register("accuracy")
@@ -15,9 +14,9 @@ class Accuracy(CountMetric):
     _names = ("correct", "total")
 
     def __init__(self, top_k: int = 1, prefix: str = ""):
+        super().__init__()
         self.top_k = top_k
         self.key = f"{prefix}accuracy" if top_k == 1 else f"{prefix}top{top_k}_accuracy"
-        super().__init__()
 
     def update(self, outputs, batch) -> None:
         logits, target = output_logits(outputs), batch[LABELS]
@@ -26,8 +25,7 @@ class Accuracy(CountMetric):
         self._add(correct=hits.sum(), total=target.numel())
 
     def compute(self) -> dict[str, float]:
-        s = self._synced()
-        return {self.key: float(s["correct"] / s["total"].clamp(min=1))}
+        return {self.key: self._ratio(self.correct, self.total)}
 
 
 @METRICS.register("per_class")
@@ -35,21 +33,20 @@ class PerClassMetrics(Metric):
     """Confusion-matrix based precision, recall and F1 (per class and macro averaged)."""
 
     def __init__(self, num_classes: int, class_names: list[str] | None = None, per_class: bool = True, prefix: str = ""):
+        super().__init__()
         self.num_classes, self.class_names = num_classes, class_names
         self.per_class, self.prefix = per_class, prefix
-        self.reset()
-
-    def reset(self) -> None:
-        self.confusion = torch.zeros(self.num_classes, self.num_classes, dtype=torch.float64)
+        self.add_state("confusion", default=torch.zeros(num_classes, num_classes, dtype=torch.long),
+                       dist_reduce_fx="sum")
 
     def update(self, outputs, batch) -> None:
-        preds = output_logits(outputs).argmax(dim=-1).flatten().cpu()
-        target = batch[LABELS].flatten().cpu()
+        preds = output_logits(outputs).argmax(dim=-1).flatten()
+        target = batch[LABELS].flatten()
         idx = target * self.num_classes + preds
-        self.confusion += torch.bincount(idx, minlength=self.num_classes**2).reshape(self.num_classes, -1).double()
+        self.confusion += torch.bincount(idx, minlength=self.num_classes**2).reshape(self.num_classes, -1)
 
     def compute(self) -> dict[str, float]:
-        cm = all_reduce(self.confusion.clone().to(reduction_device()), "sum").cpu()
+        cm = self.confusion.double().cpu()
         tp = cm.diag()
         precision = tp / cm.sum(dim=0).clamp(min=1)
         recall = tp / cm.sum(dim=1).clamp(min=1)

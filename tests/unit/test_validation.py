@@ -1,7 +1,6 @@
 import inspect
 
 import pytest
-import torch
 from pydantic import BaseModel, ValidationError
 
 import deepkeel  # noqa: F401  (registers the built-in components)
@@ -12,7 +11,8 @@ from deepkeel.core.registry import DATA_SOURCES, HEADS, LOSSES, PREPROCESSORS, T
 from deepkeel.core.validation import is_validated
 from deepkeel.data.builder import build_datasets
 from deepkeel.data.preprocessing import IdentityPreprocessor
-from deepkeel.training.strategies import DDPStrategy, Strategy
+from deepkeel.tasks import ClassificationTask
+from deepkeel.training import Trainer
 
 ALL = [(reg, name) for reg in vars(registries).values() if isinstance(reg, Registry) for name in reg]
 
@@ -53,37 +53,33 @@ def test_register_without_validation_leaves_the_class_alone():
     assert Foreign("not an int").x == "not an int"
 
 
-def test_strategy_fields_are_validated():
-    with pytest.raises(ValidationError, match="nodes"):
-        Strategy(nodes=0)
-    with pytest.raises(ValidationError, match="Extra inputs"):
-        DDPStrategy(find_unused=True)
-    strategy = DDPStrategy()
-    strategy.rank, strategy.world_size, strategy.local_rank = 1, 2, 1
-    strategy.device = torch.device("cuda", 1)
-    assert not strategy.is_main_process and not strategy.is_local_main
-    with pytest.raises(ValidationError, match="rank"):
-        strategy.rank = -1
-    with pytest.raises(ValidationError, match="device"):
-        strategy.device = "cuda"
+def test_trainer_arguments_are_validated(tmp_path):
+    with pytest.raises(ValidationError, match="instance of Task"):
+        Trainer("classification", output_dir=tmp_path)
+    with pytest.raises(ValidationError, match="accelerator"):
+        Trainer(ClassificationTask(3), accelerator="gpus", output_dir=tmp_path)
 
 
-def test_the_same_strategy_object_reaches_the_data_source(tmp_path):
-    seen = []
+def test_data_source_prepares_then_reports_its_root(tmp_path):
+    calls = []
 
     class Info(DataSourceInfo):
         source: str = "recording"
 
     @DATA_SOURCES.register("recording", override=True)
     class Recording(DataSource):
-        def prepare(self, strategy=None):
-            seen.append(strategy)
+        def prepare(self):
+            calls.append("prepare")
+
+        def root(self):
+            calls.append("root")
             return tmp_path
 
         def describe(self):
             return Info()
 
-    strategy = DDPStrategy()
     cfg = DataConfig(source={"type": "recording"}, dataset={"name": "synthetic_classification", "num_samples": 4})
-    build_datasets(cfg, IdentityPreprocessor(), strategy=strategy)
-    assert seen == [strategy] and seen[0] is strategy
+    datasets, info = build_datasets(cfg, IdentityPreprocessor())
+    assert calls == ["prepare", "root"] and datasets["train"].root == tmp_path and info == Info()
+    build_datasets(cfg, IdentityPreprocessor(), prepare=False)  # the data module prepares in its own hook
+    assert calls == ["prepare", "root", "root"]

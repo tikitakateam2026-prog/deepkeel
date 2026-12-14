@@ -10,6 +10,9 @@ def test_sbatch_contains_resources_and_overrides():
     assert "#SBATCH --nodes=4" in script and "#SBATCH --gpus-per-node=8" in script
     assert "#SBATCH --partition=gpu" in script and "export NCCL_DEBUG=WARN" in script
     assert "train configs/x.yaml optim.lr=1e-4" in script
+    # One task per GPU: Lightning reads the ranks from SLURM and requeues the job on SIGUSR1.
+    assert "#SBATCH --ntasks-per-node=8" in script and "--signal=SIGUSR1" in script
+    assert "srun python -m deepkeel.cli.main train" in script
 
 
 def test_torchrun_args_multinode():

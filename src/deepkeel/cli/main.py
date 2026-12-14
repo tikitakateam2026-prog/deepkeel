@@ -42,22 +42,21 @@ def train(
     launch: str | None = typer.Option(None, help="Hardware description YAML (ssh, slurm, local)"),
     dry_run: bool = typer.Option(False, help="With a SLURM launch: print the job script instead of submitting"),
 ) -> None:
-    """Train a model. Starts one process per GPU automatically."""
-    from deepkeel.utils.distributed import launched_by_torchrun
+    """Train a model. Lightning starts one process per GPU automatically."""
+    from deepkeel.utils.distributed import launched_externally
 
     overrides = overrides or []
     cfg = _load(config, overrides)  # validate before starting anything
-    if launch and not launched_by_torchrun():
+    if launch and not launched_externally():
         from deepkeel.launch import launch_training, load_launch
 
         raise typer.Exit(launch_training(load_launch(launch), config, overrides, dry_run=dry_run))
-    if cfg.trainer.devices * cfg.trainer.nodes > 1 and not launched_by_torchrun():
-        if cfg.trainer.nodes > 1:
-            typer.secho("Multi-node runs need --launch (ssh or slurm).", fg=typer.colors.RED, err=True)
-            raise typer.Exit(2)
-        from deepkeel.launch import run_local
-
-        raise typer.Exit(run_local(cfg.trainer.devices, config, overrides))
+    if cfg.trainer.nodes > 1 and not launched_externally():
+        typer.secho("Multi-node runs need --launch (ssh or slurm).", fg=typer.colors.RED, err=True)
+        raise typer.Exit(2)
+    # With several GPUs Lightning starts the other processes by running this command again.
+    # It re-runs sys.argv[0], which must be a Python file: the `deepkeel` executable is not one.
+    sys.argv[0] = __file__
 
     from deepkeel.training.run import run_training
 
@@ -151,7 +150,8 @@ def estimate_memory(config: str = typer.Argument(...), overrides: list[str] = Ov
 
 @app.command()
 def doctor(output_dir: str = typer.Option(".", help="Where checkpoints will be written")) -> None:
-    """Check the environment: PyTorch, GPUs, bf16, NCCL, Comet, and free disk space."""
+    """Check the environment: PyTorch, Lightning, GPUs, bf16, NCCL, Comet, and free disk space."""
+    import lightning
     import torch
 
     from deepkeel.__about__ import __version__
@@ -161,12 +161,13 @@ def doctor(output_dir: str = typer.Option(".", help="Where checkpoints will be w
         color = {True: typer.colors.GREEN, False: typer.colors.RED, None: typer.colors.BLUE}[ok]
         typer.secho(f"[{mark}] {text}", fg=color)
 
-    line(None, f"deepkeel {__version__}, torch {torch.__version__}, python {sys.version.split()[0]}, {sys.platform}")
+    line(None, f"deepkeel {__version__}, torch {torch.__version__}, lightning {lightning.__version__}, "
+               f"python {sys.version.split()[0]}, {sys.platform}")
     if torch.cuda.is_available():
         n = torch.cuda.device_count()
         line(True, f"CUDA {torch.version.cuda}: {n} GPU(s): {', '.join(torch.cuda.get_device_name(i) for i in range(n))}")
         line(torch.cuda.is_bf16_supported(), "bf16 supported (use precision bf16-mixed)"
-             if torch.cuda.is_bf16_supported() else "bf16 not supported (use precision fp16-mixed)")
+             if torch.cuda.is_bf16_supported() else "bf16 not supported (use precision 16-mixed)")
     else:
         line(None, "No CUDA GPU found: training will run on CPU")
     import torch.distributed as dist

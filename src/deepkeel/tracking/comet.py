@@ -51,8 +51,9 @@ class CometLogger(ExperimentLogger):
     def log_params(self, params: dict[str, Any]) -> None:
         self.exp.log_parameters(flatten_dict(params))
 
-    def log_metrics(self, metrics: dict[str, float], step: int, epoch: int | None = None) -> None:
-        self.exp.log_metrics(metrics, step=step, epoch=epoch)
+    def log_metrics(self, metrics: dict[str, float], step: int | None = None) -> None:
+        epoch = metrics.get("epoch")  # Lightning adds it to every row
+        self.exp.log_metrics(metrics, step=step, epoch=int(epoch) if epoch is not None else None)
 
     def log_data_source(self, info: DataSourceInfo) -> None:
         self.exp.log_parameters(flatten_dict({"data_source": info.model_dump(mode="json")}))

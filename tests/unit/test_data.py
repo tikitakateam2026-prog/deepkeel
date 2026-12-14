@@ -59,8 +59,8 @@ def test_build_datasets_checks_argument_types(tmp_path):
     assert len(datasets["train"]) == 8
     assert info == LocalSourceInfo(path=str(tmp_path))
 
-    with pytest.raises(ValidationError, match="DistributedContext"):
-        build_datasets(cfg, IdentityPreprocessor(), strategy="ddp")
+    with pytest.raises(ValidationError, match="DataSource"):
+        build_datasets(cfg, IdentityPreprocessor(), source="local")
 
 
 def test_build_source_keeps_a_name_argument(tmp_path):

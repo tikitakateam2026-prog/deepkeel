@@ -1,16 +1,17 @@
 import pytest
 import torch
+from lightning.pytorch.loggers import Logger
 
 import deepkeel  # noqa: F401  (registers the built-in components)
 from deepkeel.core.interfaces import (
     Augmentation,
     DataSource,
     DataSourceInfo,
-    DistributedContext,
     ExperimentLogger,
     Metric,
     Postprocessor,
     Preprocessor,
+    RunRecords,
     Task,
 )
 from deepkeel.core.registry import (
@@ -20,15 +21,14 @@ from deepkeel.core.registry import (
     METRICS,
     POSTPROCESSORS,
     PREPROCESSORS,
-    STRATEGIES,
     TASKS,
 )
 
 
 @pytest.mark.parametrize("registry, base", [
     (PREPROCESSORS, Preprocessor), (POSTPROCESSORS, Postprocessor), (METRICS, Metric),
-    (TASKS, Task), (DATA_SOURCES, DataSource), (LOGGERS, ExperimentLogger), (AUGMENTATIONS, Augmentation),
-    (STRATEGIES, DistributedContext),
+    (TASKS, Task), (DATA_SOURCES, DataSource), (LOGGERS, RunRecords), (LOGGERS, Logger),
+    (AUGMENTATIONS, Augmentation),
 ])
 def test_built_in_components_inherit_their_base(registry, base):
     for name in registry:
@@ -62,7 +62,7 @@ def test_logger_needs_only_log_metrics():
         def __init__(self):
             self.seen = []
 
-        def log_metrics(self, metrics, step, epoch=None):
+        def log_metrics(self, metrics, step=None):
             self.seen.append((step, metrics))
 
     logger = Recorder()
@@ -71,7 +71,10 @@ def test_logger_needs_only_log_metrics():
     logger.log_data_source(DataSourceInfo(source="test"))
     logger.log_pipeline("runs/x/pipeline", "x")
     logger.log_metrics({"loss": 0.5}, step=1)
+    logger.log_hyperparams({"lr": 1e-3})  # Lightning calls these two on every logger
+    logger.finalize("success")
     logger.finish()
+    assert isinstance(logger, Logger)
     assert logger.experiment_key is None
     assert logger.seen == [(1, {"loss": 0.5})]
 

@@ -48,7 +48,7 @@ def evaluate(pipeline: Pipeline, dataset: Any, task: Task, batch_size: int = 64,
 def evaluate_from_config(cfg: ExperimentConfig, pipeline_uri: str, split: str = "test", batch_size: int = 64,
                          output_dir: str | Path | None = None) -> dict[str, float]:
     pipeline = Pipeline.load(pipeline_uri)
-    datasets, source = build_datasets(cfg.data, pipeline.preprocessor, None, None, splits=(split,))
+    datasets, source = build_datasets(cfg.data, pipeline.preprocessor, splits=(split,))
     if split not in datasets:
         raise FileNotFoundError(f"Split '{split}' was not found in the data source")
     preds = Path(output_dir) / f"predictions_{split}.jsonl" if output_dir else None

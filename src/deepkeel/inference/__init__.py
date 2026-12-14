@@ -6,11 +6,11 @@ Under ``torchrun`` every process takes a different slice of the inputs and write
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
 from deepkeel.pipeline import Pipeline
-from deepkeel.utils.distributed import get_rank, get_world_size
 from deepkeel.utils.logging import get_logger
 
 log = get_logger(__name__)
@@ -27,7 +27,7 @@ def list_inputs(inputs: str | Path, pattern: str = "*") -> list[str]:
 
 def predict(pipeline: Pipeline | str, inputs: list[Any], output: str | Path, batch_size: int = 32) -> Path:
     pipe = Pipeline.load(pipeline) if isinstance(pipeline, (str, Path)) else pipeline
-    rank, world = get_rank(), get_world_size()
+    rank, world = int(os.environ.get("RANK", "0")), int(os.environ.get("WORLD_SIZE", "1"))
     mine = inputs[rank::world]
     out = Path(output)
     if world > 1:

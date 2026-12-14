@@ -1,6 +1,7 @@
-"""Distributed correctness on CPU with 2 processes (gloo). Catches hangs and rank-0 mistakes."""
+"""Distributed correctness on CPU with 2 processes (Lightning's DDP). Catches hangs and rank-0 mistakes."""
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -18,19 +19,29 @@ pytestmark = [pytest.mark.distributed, pytest.mark.timeout(240)]
 WORKER = Path(__file__).with_name("_ddp_worker.py")
 
 
-def test_ddp_metrics_exact_and_training_runs(tmp_path):
-    cmd = [sys.executable, "-m", "torch.distributed.run", "--standalone", "--nproc_per_node=2", str(WORKER), str(tmp_path)]
-    result = subprocess.run(cmd, capture_output=True, text=True, timeout=200)
+def test_ddp_trains_and_agrees_with_one_process(tmp_path):
+    env = {k: v for k, v in os.environ.items() if k not in ("LOCAL_RANK", "RANK", "WORLD_SIZE")}
+    result = subprocess.run([sys.executable, str(WORKER), str(tmp_path)], capture_output=True, text=True,
+                            timeout=200, env=env)
     assert result.returncode == 0, result.stdout[-3000:] + result.stderr[-3000:]
+    ddp = json.loads((tmp_path / "metrics.json").read_text())
+    assert ddp["world_size"] == 2
 
-    # Evaluate the DDP-trained weights on one process: distributed metrics must be identical,
-    # because evaluation uses an unpadded sampler and metrics combine counts, not averages.
+    # Both processes hold the same weights, also for the backbone that was unfrozen during training:
+    # its gradients are only averaged across processes if the model is wrapped again after unfreezing.
+    rank0 = torch.load(tmp_path / "weights_rank0.pt", weights_only=True)
+    rank1 = torch.load(tmp_path / "weights_rank1.pt", weights_only=True)
+    for name, value in rank0.items():
+        assert torch.allclose(value, rank1[name], atol=1e-6), name
+
+    # Evaluate the DDP-trained weights on one process. Metrics combine counts, not per-process
+    # averages; Lightning pads the validation data to split it evenly (101 samples -> 102), so the
+    # two can differ by that one repeated sample.
     model = build_model({"backbone": {"name": "mlp", "in_features": 8, "hidden": 32},
                          "head": {"name": "linear", "num_classes": 3}})
-    model.load_state_dict(torch.load(tmp_path / "ddp_weights.pt", weights_only=True))
+    model.load_state_dict(rank0)
     val = SyntheticClassification(split="val", num_samples=101, in_features=8, num_classes=3)
-    single = Trainer(ClassificationTask(3), accelerator="cpu", precision="32", num_workers=0,
+    single = Trainer(ClassificationTask(3), accelerator="cpu", precision="32-true", num_workers=0,
                      output_dir=tmp_path / "single", resume_from=None).validate(model, val)
-    ddp = json.loads((tmp_path / "metrics.json").read_text())
-    assert ddp["val/accuracy"] == pytest.approx(single["val/accuracy"], abs=1e-9)
-    assert ddp["val/loss"] == pytest.approx(single["val/loss"], rel=1e-5)
+    assert ddp["val/accuracy"] == pytest.approx(single["val/accuracy"], abs=1.5 / 101)
+    assert ddp["val/loss"] == pytest.approx(single["val/loss"], rel=0.05)
