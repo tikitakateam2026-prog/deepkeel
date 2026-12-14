@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import importlib
 import sys
 from collections.abc import Iterable
@@ -86,7 +87,7 @@ def load_config(
     source: str | Path | dict[str, Any], overrides: Iterable[str] = (), import_project: bool = True
 ) -> ExperimentConfig:
     """Load and validate an experiment config from a YAML path or a dict."""
-    raw = dict(source) if isinstance(source, dict) else read_yaml(source)
+    raw = copy.deepcopy(source) if isinstance(source, dict) else read_yaml(source)  # overrides must not leak back
     raw = apply_overrides(raw, overrides)
     try:
         cfg = ExperimentConfig.model_validate(raw)

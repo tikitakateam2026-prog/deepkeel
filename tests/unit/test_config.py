@@ -17,6 +17,11 @@ def test_defaults_and_overrides():
     assert cfg.trainer.precision == "bf16-mixed"
 
 
+def test_overrides_do_not_change_the_given_dict():
+    load_config(BASE, ["data.dataset.num_samples=7", "trainer.fast_dev_run=true"])
+    assert BASE["data"] == {"dataset": {"name": "synthetic_classification"}} and "trainer" not in BASE
+
+
 def test_typo_is_an_error():
     with pytest.raises(ConfigError, match="trainer.max_epoch"):
         load_config(BASE, ["trainer.max_epoch=3"])
