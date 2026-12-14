@@ -6,6 +6,10 @@ Projects `pip install deepkeel`, write only what is unique to their problem (usu
 and a config file), and get training, multi-GPU scaling, mixed precision, crash-safe checkpoints,
 Comet tracking, and one deployable model format.
 
+Training runs on [PyTorch Lightning](https://lightning.ai/docs/pytorch/stable/). Lightning does the loop,
+the devices, the precision, the checkpoints, and the callbacks; deepkeel puts a validated config, registries,
+fine-tuning rules, data versioning, and the deployable pipeline around it.
+
 ```bash
 pip install "deepkeel[vision,comet]"
 deepkeel train configs/finetune.yaml
@@ -19,9 +23,9 @@ For the motivation and the full picture, open [`docs/overview.html`](docs/overvi
 |---|---|
 | **Any domain, one trainer** | Domains are plugins; the core knows nothing about images, text, or audio. |
 | **Every training mode** | From scratch, fine-tuning, frozen backbone, partial freeze, progressive unfreezing, LoRA, `init_from` your own model, exact resume. |
-| **One GPU to a cluster** | `single`, `ddp`, `fsdp`, `hsdp`; local, two servers over SSH, or SLURM. No project code changes. |
-| **Mixed precision** | `bf16-mixed`, `fp16-mixed` with loss scaling, `bf16-true`, or `32`. |
-| **Crash-safe** | Atomic checkpoints; run the same command again to resume (including mid-epoch). |
+| **One GPU to a cluster** | Lightning's strategies (`ddp`, FSDP2 as `fsdp` / `hsdp`, `deepspeed`); local, two servers over SSH, or SLURM. No project code changes. |
+| **Mixed precision** | Lightning's `bf16-mixed`, `16-mixed` with loss scaling, `bf16-true`, or `32-true`. |
+| **Crash-safe** | A checkpoint after every epoch; run the same command again to resume. SLURM preemption saves and requeues. |
 | **Reproducible** | Every run records its resolved config, git commit, environment, and dataset version. |
 | **Comet** | Versioned datasets from Comet artifacts; experiments, models, and registry in Comet. |
 | **One deployable unit** | A `Pipeline` bundles preprocessing, weights, and postprocessing for evaluation, inference, export, and serving. |
@@ -87,6 +91,45 @@ output: {dir: runs/convnext, register_model: defect-detector}
 
 A complete example with one config per training mode is in [`examples/image_classification`](examples/image_classification).
 
+### What Lightning does and what deepkeel adds
+
+| Lightning | deepkeel |
+|---|---|
+| The training loop, validation, sanity check, progress bar | `TaskModule`: one `LightningModule` for every task, driven by a `Task` (loss + metrics) |
+| Devices, DDP, FSDP2, DeepSpeed, starting one process per GPU | `trainer.strategy` / `trainer.devices` in the config; `--launch` files for SSH and SLURM |
+| Mixed precision, gradient accumulation and clipping | The `trainer` config section, validated before anything starts |
+| `ModelCheckpoint`, `EarlyStopping`, EMA, SWA, every other callback | Short config names with defaults; any Lightning callback by class path |
+| Checkpoint files and restoring them | One folder per run; rerun the command to resume; best weights restored for the export |
+| Metric state and its sync across GPUs (`torchmetrics`) | `Metric`: a `torchmetrics.Metric` that takes the model outputs and the batch |
+| `prepare_data` on one process per machine, `setup` on all | `DataModule`: data sources, the data contract check, loaders with good defaults |
+| The `Logger` interface, CSV and TensorBoard loggers | Comet and local loggers, plus the run's config, data version, environment, and pipeline |
+
+Everything `lightning.Trainer` accepts that deepkeel does not name goes under `trainer.lightning`:
+
+```yaml
+trainer:
+  devices: 4
+  precision: bf16-mixed
+  lightning: {val_check_interval: 0.25, profiler: simple}
+callbacks:
+  - {name: model_checkpoint, monitor: val/accuracy, mode: max}
+  - {name: lr_monitor}
+  - {name: lightning.pytorch.callbacks.StochasticWeightAveraging, swa_lrs: 0.01}
+```
+
+From Python, use deepkeel's `Trainer` (the Lightning trainer is `trainer.lightning`), or use the two
+Lightning objects directly:
+
+```python
+import lightning as L
+from deepkeel import ClassificationTask, DataModule, TaskModule, Trainer
+
+Trainer(ClassificationTask(num_classes=5), max_epochs=10).fit(model, train_dataset, val_dataset)
+
+module = TaskModule(model, ClassificationTask(num_classes=5), optim={"lr": 1e-4})
+L.Trainer(max_epochs=10).fit(module, datamodule=DataModule(train_dataset, val_dataset, batch_size=64))
+```
+
 ### The data contract
 
 A dataset receives `root` (the folder its data source prepared), `split`, `preprocessor`, and `augment`,
@@ -99,7 +142,9 @@ training only. The contract is checked on a few samples before training starts.
 Preprocessors, augmentations, postprocessors, metrics, tasks, data sources, and experiment loggers
 inherit the base classes exported by `deepkeel`: `Preprocessor`, `Augmentation`, `Postprocessor`,
 `Metric`, `Task`, `DataSource`, and `ExperimentLogger`. A class that leaves out a required method fails when it is built, before training
-starts; optional methods have defaults.
+starts; optional methods have defaults. A `Metric` is a `torchmetrics.Metric` (register its totals with
+`add_state` and they are combined across GPUs), an `ExperimentLogger` is a Lightning `Logger`, and a
+callback is a `lightning.pytorch.Callback`.
 
 Registering a class makes pydantic check its constructor arguments against their type hints, so a wrong
 value fails when the component is built: `in_features: "eight"` raises a `ValidationError` naming the
@@ -123,13 +168,13 @@ class Scale(Preprocessor):
         return {"factor": self.factor}
 ```
 
-A data source's `prepare(strategy)` receives a `DistributedContext`, a pydantic model with the process's
-`rank`, `local_rank`, and `world_size` (every training strategy is one; `None` outside training) and `describe()` returns a `DataSourceInfo`, a pydantic model with the fields that
-identify the data:
+A data source has three methods. `prepare()` downloads; Lightning calls it on one process per machine while
+the others wait, so it needs no rank checks. `root()` returns the local folder and runs on every process.
+`describe()` returns a `DataSourceInfo`, a pydantic model with the fields that identify the data:
 
 ```python
 from pathlib import Path
-from deepkeel import DATA_SOURCES, DataSource, DataSourceInfo, DistributedContext
+from deepkeel import DATA_SOURCES, DataSource, DataSourceInfo
 
 class TableInfo(DataSourceInfo):
     source: str = "my_db"
@@ -140,32 +185,31 @@ class TableSource(DataSource):
     def __init__(self, table: str):
         self.table = table
 
-    def prepare(self, strategy: DistributedContext | None = None) -> Path:
-        target = Path("~/.cache/my_db").expanduser() / self.table
-        if strategy is None or strategy.is_local_main:  # one download per machine
+    def prepare(self) -> None:  # once per machine
+        if not self.root().exists():
             ...
-        if strategy is not None:
-            strategy.barrier()  # the other processes wait for it
-        return target
+
+    def root(self) -> Path:
+        return Path("~/.cache/my_db").expanduser() / self.table
 
     def describe(self) -> TableInfo:
         return TableInfo(table=self.table)
 ```
 
-Entry points such as `build_datasets` check their argument types at runtime, so passing a strategy's name
-instead of the strategy fails at once with a clear error.
+Entry points such as `build_datasets` and `Trainer` check their argument types at runtime, so passing a
+task's name instead of the task fails at once with a clear error.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `deepkeel train CONFIG [overrides] [--launch FILE]` | Train. Starts one process per GPU automatically. |
+| `deepkeel train CONFIG [overrides] [--launch FILE]` | Train. Lightning starts one process per GPU automatically. |
 | `deepkeel eval CONFIG --pipeline URI --split test` | Evaluate a saved pipeline with the production code path. |
 | `deepkeel predict --pipeline URI --inputs DIR` | Batch inference to JSON lines. |
 | `deepkeel export --pipeline URI --input-shape 3,224,224` | ONNX export, verified against PyTorch. |
 | `deepkeel describe-model CONFIG` | Module names and parameter counts (for `freeze`, `lr_multipliers`). |
 | `deepkeel estimate-memory CONFIG` | Memory per GPU for weights, gradients, optimizer state. |
-| `deepkeel doctor` | Check PyTorch, GPUs, bf16, NCCL, Comet, disk space. |
+| `deepkeel doctor` | Check PyTorch, Lightning, GPUs, bf16, NCCL, Comet, disk space. |
 
 Overrides use dotted keys: `deepkeel train configs/x.yaml trainer.devices=8 optim.lr=1e-4`.
 Quick checks before a long run: `trainer.fast_dev_run=true` and `trainer.overfit_batches=1`.
@@ -176,16 +220,16 @@ Quick checks before a long run: `trainer.fast_dev_run=true` and `trainer.overfit
 src/deepkeel/
 ├── core/          interfaces, registries, plugin discovery
 ├── config/        typed schema, YAML loading, overrides, extends
-├── data/          data sources (local, URI, Comet), datasets, preprocessing, loaders, contract checks
+├── data/          data sources (local, URI, Comet), datasets, the DataModule, preprocessing, contract checks
 ├── storage/       local, fsspec and comet:// URIs with a version-aware cache
 ├── models/        backbone + neck + head, builder, pretrained loading, fine-tuning rules
 ├── tasks/         classification, multi-label, regression
 ├── losses/  metrics/  optim/  postprocessing/
-├── training/      trainer, precision, strategies (single/ddp/fsdp/hsdp), checkpoints, callbacks, run
+├── training/      the Trainer (builds lightning.Trainer), the TaskModule, callbacks, run
 ├── pipeline/      the deployable bundle
 ├── evaluation/  inference/  export/
-├── tracking/      local and Comet loggers
-├── launch/        local, ssh, slurm
+├── tracking/      local, Comet, CSV and TensorBoard loggers (all Lightning loggers)
+├── launch/        local, ssh (torchrun), slurm (srun)
 ├── cli/           the deepkeel command
 └── vision/        vision plugin (pip install "deepkeel[vision]")
 ```
@@ -202,7 +246,7 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the branching model, commit convent
 ```bash
 pip install -r requirements-dev.txt && pip install -e .
 pytest -m "not distributed"      # unit, integration, vision
-pytest -m distributed            # 2 processes on CPU (Linux)
+pytest -m distributed            # 2 processes on CPU
 ruff check src tests
 ```
 

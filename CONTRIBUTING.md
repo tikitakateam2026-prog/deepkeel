@@ -19,10 +19,10 @@ Merges use `--no-ff` so each feature stays visible as one unit in the history.
 explains why. Types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `ci`, `perf`.
 
 ```
-feat(strategies): add FSDP2 strategy
+feat(callbacks): name any Lightning callback by its class path
 
-Shard each block with fully_shard and save checkpoints with torch.distributed.checkpoint
-so every rank writes its own shard.
+A config can now use a callback deepkeel has no short name for, so new Lightning
+callbacks work without a release.
 ```
 
 ## Rules for the codebase
@@ -30,7 +30,8 @@ so every rank writes its own shard.
 1. **The core never imports domains or vendors.** `timm`, `transformers` and the Comet SDK are only
    imported in their plugin or integration modules (enforced by ruff's banned-api rule).
 2. **Models take a dict and return a dict.**
-3. **Strategies are the only place that knows about multiple GPUs.**
+3. **PyTorch Lightning is the only place that knows about multiple GPUs.** deepkeel code never starts
+   processes or checks ranks itself; where it must write a file once, it asks `deepkeel.utils.distributed`.
 4. **Every public behaviour has a test**, and correctness tests compare against a known answer
    (single GPU vs DDP, resumed vs uninterrupted, accumulation vs large batch).
 5. **The public API is what `deepkeel/__init__.py` exports.** Breaking it needs a major version and a

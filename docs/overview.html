@@ -92,6 +92,7 @@ kbd{font:500 12.5px var(--mono);border:1px solid var(--rule);border-bottom-width
 .dup i{display:block;font-style:normal;font:400 10.5px/1.35 var(--mono);background:var(--bad-bg);color:var(--bad);border-radius:3px;padding:2px 3px;text-align:center}
 .base-bar{margin-top:8px;border:1.5px solid var(--plat);background:var(--plat-bg);border-radius:6px;padding:10px;text-align:center;font:600 13px var(--sans);color:var(--plat)}
 .base-bar small{display:block;font:400 11.5px/1.4 var(--mono);color:var(--muted);margin-top:3px}
+.base-bar.engine{border-style:dashed;background:none;color:var(--ink);margin-top:6px}
 .after .proj-box{padding:10px 5px}
 
 .pain{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 40px;max-width:1000px;margin:26px 0}
@@ -248,7 +249,7 @@ ol.steps p{color:var(--muted);margin:0 0 6px}
 
 <section class="hero" id="intro" data-chapter>
   <h1>One base repo for every model we train.</h1>
-  <p class="tagline"><code>deepkeel</code> is a shared deep learning library. Every project installs it with pip, writes only what is unique to its problem, and gets training, scaling, tracking, and deployment that already work.</p>
+  <p class="tagline"><code>deepkeel</code> is a shared deep learning library built on PyTorch Lightning. Every project installs it with pip, writes only what is unique to its problem, and gets training, scaling, tracking, and deployment that already work.</p>
   <div class="hero-facts">
     <div><b>Write less</b><span>A project is usually a dataset class and a config file.</span></div>
     <div><b>Scale freely</b><span>From one GPU to a cluster by changing one line.</span></div>
@@ -283,7 +284,8 @@ ol.steps p{color:var(--muted);margin:0 0 6px}
         <div class="proj-box">Audio</div>
         <div class="proj-box">LLM</div>
       </div>
-      <div class="base-bar">deepkeel<small>training, scaling, precision, checkpoints, Comet, pipeline, export, serving</small></div>
+      <div class="base-bar">deepkeel<small>config, fine-tuning, data versions, Comet, pipeline, export, serving</small></div>
+      <div class="base-bar engine">PyTorch Lightning<small>training loop, multi-GPU, precision, checkpoints, callbacks</small></div>
     </div>
   </div>
   <h3>What this costs us</h3>
@@ -303,7 +305,7 @@ ol.steps p{color:var(--muted);margin:0 0 6px}
   <p class="purpose-quote">Let every team focus on its data and its problem, while training, scaling, tracking, and deployment are solved once, correctly, for everyone.</p>
   <div class="goals">
     <div><h4>Write only what is unique</h4><p>A project contributes its dataset, and sometimes a model. The library provides everything around it.</p></div>
-    <div><h4>The same quality everywhere</h4><p>Every project gets the same tested loop, distributed training, metrics, and checkpoints. A fix in the library reaches every team.</p></div>
+    <div><h4>The same quality everywhere</h4><p>Every project gets the same loop, distributed training, metrics, and checkpoints: PyTorch Lightning's, which thousands of teams already rely on. A fix in the library reaches every team.</p></div>
     <div><h4>One path to production</h4><p>The same artifact goes from training to evaluation, export, and serving, with full traceability in Comet.</p></div>
   </div>
 </section>
@@ -316,11 +318,11 @@ ol.steps p{color:var(--muted);margin:0 0 6px}
     <dt>General</dt><dd><p>Works for any domain: images, text, audio, tabular data, or several together.</p><p class="how">Domains are plugins on top of a core that knows nothing about any specific domain.</p></dd>
     <dt>Simple</dt><dd><p>Experiments are described in a config file, not written as code.</p><p class="how">Components are referenced by name; a config fully describes a run and is checked before training starts.</p></dd>
     <dt>Flexible</dt><dd><p>Train from scratch, from pretrained weights, with frozen layers, with LoRA, or from your own earlier model.</p><p class="how">Fine-tuning rules are config options, applied the same way for every model.</p></dd>
-    <dt>Scalable</dt><dd><p>The same project runs on one GPU, eight GPUs, two connected servers, or a SLURM cluster.</p><p class="how">All multi-GPU logic lives in interchangeable strategies: single, DDP, FSDP, HSDP.</p></dd>
+    <dt>Scalable</dt><dd><p>The same project runs on one GPU, eight GPUs, two connected servers, or a SLURM cluster.</p><p class="how">Multi-GPU training is PyTorch Lightning's. Its strategies (DDP, FSDP, DeepSpeed) are one config value.</p></dd>
     <dt>Reproducible</dt><dd><p>Every run can be traced to its config, code commit, dataset version, and environment.</p><p class="how">Data comes from versioned Comet artifacts; every run is a Comet experiment.</p></dd>
-    <dt>Reliable</dt><dd><p>Long jobs survive crashes and preemption.</p><p class="how">Atomic checkpoints and automatic resume: running the same command again continues training.</p></dd>
+    <dt>Reliable</dt><dd><p>Long jobs survive crashes and preemption.</p><p class="how">Lightning checkpoints after every epoch, and running the same command again continues training. On SLURM a preempted job saves and requeues itself.</p></dd>
     <dt>Production-ready</dt><dd><p>A trained model is one artifact that works in evaluation, batch inference, export, and serving.</p><p class="how">The Pipeline bundles preprocessing, weights, and postprocessing, so training and serving cannot drift apart.</p></dd>
-    <dt>Extensible and stable</dt><dd><p>Projects can add their own components without changing the library, and upgrades do not break them.</p><p class="how">Registries for custom parts, a small public API, and semantic versioning.</p></dd>
+    <dt>Extensible and stable</dt><dd><p>Projects can add their own components without changing the library, and upgrades do not break them.</p><p class="how">Registries for custom parts, a small public API, and semantic versioning. Any Lightning callback, logger, or trainer option works too.</p></dd>
   </dl>
 </section>
 
@@ -342,10 +344,10 @@ ol.steps p{color:var(--muted);margin:0 0 6px}
     <div class="lib">
       <h4>The base repo provides</h4>
       <ul>
-        <li>Training loop, callbacks, optimizers, schedules</li>
+        <li>PyTorch Lightning's training loop and callbacks, set up from the config</li>
         <li>Pretrained models, fine-tuning, freezing, LoRA</li>
         <li>Multi-GPU and multi-server training, mixed precision</li>
-        <li>Checkpoints and automatic resume</li>
+        <li>Checkpoints and resume by running the same command again</li>
         <li>Comet data versions and experiment tracking</li>
         <li>Evaluation, export, batch inference, serving</li>
       </ul>
@@ -365,6 +367,48 @@ pip install "deepkeel[vision,comet]"
 # write my_project/data.py and configs/finetune.yaml
 deepkeel train configs/finetune.yaml
 deepkeel serve --pipeline comet://registry/my-team/defect-detector:1.0.0
+</script>
+
+  <h3>Built on PyTorch Lightning</h3>
+  <div class="prose">
+    <p>deepkeel does not have its own training loop. Training is done by <a href="https://lightning.ai/docs/pytorch/stable/">PyTorch Lightning</a>, which is widely used and well tested. deepkeel adds the parts Lightning leaves to each project, so a project still writes a dataset and a config and nothing else.</p>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Concern</th><th>PyTorch Lightning does</th><th>deepkeel adds</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Training</strong></td><td>The loop, validation, the sanity check, the progress bar</td><td><code>TaskModule</code>: one module for every task, so nobody writes a <code>LightningModule</code></td></tr>
+        <tr><td><strong>Hardware</strong></td><td>Devices, DDP, FSDP, DeepSpeed, one process per GPU</td><td>One config value, plus launch files for SSH and SLURM</td></tr>
+        <tr><td><strong>Numbers</strong></td><td>Mixed precision, gradient accumulation and clipping</td><td>A <code>trainer</code> config section that is checked before anything starts</td></tr>
+        <tr><td><strong>Callbacks</strong></td><td>Checkpoints, early stopping, EMA, SWA, and the rest</td><td>Short config names with good defaults; any Lightning callback by its class path</td></tr>
+        <tr><td><strong>Checkpoints</strong></td><td>Writing and restoring them</td><td>One folder per run, resume by rerunning, best weights restored for the export</td></tr>
+        <tr><td><strong>Metrics</strong></td><td>Combining counts across GPUs (<code>torchmetrics</code>)</td><td>Metrics that read the model outputs and the batch, chosen by the task</td></tr>
+        <tr><td><strong>Data</strong></td><td>Downloading once per machine, building on every process</td><td><code>DataModule</code>: versioned data sources, the data contract check, loaders</td></tr>
+        <tr><td><strong>Fine-tuning</strong></td><td></td><td>Freezing, progressive unfreezing, LoRA, learning-rate multipliers</td></tr>
+        <tr><td><strong>Tracking</strong></td><td>The logger interface, CSV and TensorBoard</td><td>Comet, the run's config, data version, environment, and model registry</td></tr>
+        <tr><td><strong>After training</strong></td><td></td><td>The Pipeline, evaluation, export, batch inference, serving</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="prose">Nothing of Lightning is hidden. Every option of its trainer and every one of its callbacks can be used from the config:</p>
+<script type="text/plain" class="code" data-lang="yaml" data-title="any Lightning option, from the config" data-owner="proj">
+trainer:
+  devices: 4
+  precision: bf16-mixed
+  lightning: {val_check_interval: 0.25, profiler: simple}     # passed to lightning.Trainer as is
+callbacks:
+  - {name: model_checkpoint, monitor: val/accuracy, mode: max}  # Lightning's ModelCheckpoint
+  - {name: early_stopping, monitor: val/accuracy, mode: max}    # Lightning's EarlyStopping
+  - {name: lightning.pytorch.callbacks.StochasticWeightAveraging, swa_lrs: 0.01}
+</script>
+  <p class="prose">A team that already knows Lightning can also use the two Lightning objects directly:</p>
+<script type="text/plain" class="code" data-lang="py" data-title="with a plain lightning.Trainer" data-owner="proj">
+import lightning as L
+from deepkeel import ClassificationTask, DataModule, TaskModule
+
+module = TaskModule(model, ClassificationTask(num_classes=5), optim={"lr": 1e-4})
+data = DataModule(train_dataset, val_dataset, batch_size=64)
+L.Trainer(max_epochs=10, devices=4).fit(module, datamodule=data)
 </script>
 </section>
 
@@ -442,7 +486,7 @@ trainer: {devices: 4, precision: bf16-mixed, max_epochs: 50}
       </ul></div>
       <div class="ex-box good"><h4>With the library</h4><ul>
         <li>The detection task, neck, head, and metrics come from the vision plugin</li>
-        <li>Metrics are combined correctly across GPUs</li>
+        <li>Metrics are combined across GPUs by torchmetrics</li>
         <li>NMS thresholds are saved in the pipeline and changeable without retraining</li>
       </ul></div>
     </div>
@@ -543,7 +587,7 @@ deepkeel train configs/llm-lora.yaml --launch configs/launch/two-servers.yaml
         <li>A crash at hour 30 means starting over</li>
       </ul></div>
       <div class="ex-box good"><h4>With the library</h4><ul>
-        <li>Sharding, LoRA, and activation checkpointing are config options</li>
+        <li>Lightning's sharding, LoRA, and activation checkpointing are config options</li>
         <li>Memory is estimated before the job starts</li>
         <li>Running the same command after a crash resumes the run</li>
       </ul></div>
@@ -629,7 +673,7 @@ trainer: {devices: 1, precision: bf16-mixed, max_epochs: 100}
         <tr><td><strong>Progressive unfreeze</strong></td><td>Head first, backbone unfrozen later</td><td>Small data with large models</td><td><code>unfreeze_at_epoch: {backbone: 3}</code></td></tr>
         <tr><td><strong>LoRA</strong></td><td>Model frozen; small adapters learn</td><td>Large transformers, many tasks on one base</td><td><code>method: lora</code></td></tr>
         <tr><td><strong>From your own model</strong></td><td>Weights from an earlier model, new run</td><td>Adding classes, new sites or cameras</td><td><code>init_from: comet://...</code></td></tr>
-        <tr><td><strong>Resume</strong></td><td>Continue the same run exactly</td><td>After a crash or preemption</td><td><code>resume_from: auto</code></td></tr>
+        <tr><td><strong>Resume</strong></td><td>Continue the same run from its last finished epoch</td><td>After a crash or preemption</td><td><code>resume_from: auto</code></td></tr>
       </tbody>
     </table>
   </div>
@@ -640,17 +684,18 @@ trainer: {devices: 1, precision: bf16-mixed, max_epochs: 100}
   <p class="chapter-no">07</p>
   <h2>Scale and precision without rewriting code</h2>
   <div class="prose">
-    <p>The same project code runs everywhere. Only two settings change: the <strong>strategy</strong>, meaning how work is split across GPUs, and the <strong>precision</strong>, meaning which number format the math uses.</p>
+    <p>The same project code runs everywhere. Only two settings change: the <strong>strategy</strong>, meaning how work is split across GPUs, and the <strong>precision</strong>, meaning which number format the math uses. Both are PyTorch Lightning's, under the names it uses.</p>
   </div>
   <h3>Strategies</h3>
   <div class="table-wrap">
     <table>
       <thead><tr><th>Strategy</th><th>How it works</th><th>Use it when</th></tr></thead>
       <tbody>
-        <tr><td><code>single</code></td><td>One GPU</td><td>Development and small models. Always start here.</td></tr>
+        <tr class="hl"><td><code>auto</code></td><td>One GPU when <code>devices</code> is 1, otherwise <code>ddp</code></td><td>The default. Start on one GPU, then raise <code>devices</code>.</td></tr>
         <tr><td><code>ddp</code></td><td>Each GPU holds a full copy of the model and trains on a different slice of the data; gradients are averaged</td><td>The model fits on one GPU and you want to train faster</td></tr>
-        <tr><td><code>fsdp</code></td><td>Each GPU stores only a slice of every layer and gathers full layers briefly when computing them</td><td>The model does not fit on one GPU</td></tr>
+        <tr><td><code>fsdp</code></td><td>Each GPU stores only a slice of every layer and gathers full layers briefly when computing them (FSDP2, through Lightning's <code>ModelParallelStrategy</code>)</td><td>The model does not fit on one GPU</td></tr>
         <tr><td><code>hsdp</code></td><td>Sharded inside each server, replicated across servers</td><td>Large models on several servers with a slower link between them</td></tr>
+        <tr><td><code>deepspeed</code></td><td>Lightning's DeepSpeed strategy</td><td>Teams that already use DeepSpeed</td></tr>
       </tbody>
     </table>
   </div>
@@ -660,8 +705,8 @@ trainer: {devices: 1, precision: bf16-mixed, max_epochs: 100}
       <thead><tr><th>Setting</th><th>What it does</th><th>Use it when</th></tr></thead>
       <tbody>
         <tr class="hl"><td><code>bf16-mixed</code></td><td>Weights kept in fp32, heavy math in bf16. Roughly 2–3× faster with much less activation memory</td><td>The default on modern GPUs (A100, H100, RTX 30xx and newer)</td></tr>
-        <tr><td><code>fp16-mixed</code></td><td>Same idea with fp16, plus automatic loss scaling</td><td>Older GPUs without bf16 (V100, T4)</td></tr>
-        <tr><td><code>32</code></td><td>Full fp32</td><td>Debugging numerical problems</td></tr>
+        <tr><td><code>16-mixed</code></td><td>Same idea with fp16, plus automatic loss scaling</td><td>Older GPUs without bf16 (V100, T4)</td></tr>
+        <tr><td><code>32-true</code></td><td>Full fp32</td><td>Debugging numerical problems</td></tr>
         <tr><td><code>bf16-true</code></td><td>Weights themselves stored in bf16</td><td>Fine-tuning very large models when memory is tight</td></tr>
       </tbody>
     </table>
@@ -673,7 +718,8 @@ deepkeel train configs/finetune.yaml trainer.devices=8                       # o
 deepkeel train configs/finetune.yaml --launch configs/launch/two-servers.yaml # two connected servers
 deepkeel train configs/finetune.yaml --launch configs/launch/slurm-4x8.yaml   # a SLURM cluster
 </script>
-  <p class="prose">Linux and WSL2 are fully supported. Native Windows supports single-GPU training and inference.</p>
+  <p class="prose">On one machine Lightning starts one process per GPU by itself. On SLURM it reads the job's layout, and when the job is preempted it saves a checkpoint and requeues it. Linux and WSL2 are fully supported. Native Windows supports single-GPU training and inference.</p>
+  <div class="note"><p><strong>One thing to know:</strong> validation during multi-GPU training pads the data so it divides evenly between the GPUs, as Lightning does, so a metric can differ slightly from a single-GPU evaluation. <code>deepkeel eval</code> runs on one process and is exact.</p></div>
 </section>
 
 <section class="chapter" id="production" data-chapter>
@@ -755,9 +801,9 @@ deepkeel eval --pipeline comet://registry/my-team/my-model:1.0.0 --split test
   </div>
   <h3>Next steps</h3>
   <ol>
-    <li>Build the core with one vision task and use it in one real project.</li>
-    <li>Add Comet, DDP, the CLI, and the project template.</li>
-    <li>Add FSDP, multi-server launching, and a second domain.</li>
+    <li>Build the core on PyTorch Lightning with one vision task and use it in one real project.</li>
+    <li>Add Comet, the CLI, and the project template.</li>
+    <li>Add multi-server launching and a second domain.</li>
     <li>Add export, serving, and hyperparameter search.</li>
   </ol>
 </section>

@@ -5,6 +5,46 @@ All notable changes are documented here. The project follows [Semantic Versionin
 ## [Unreleased]
 
 ### Changed
+- **Breaking:** training runs on PyTorch Lightning. `lightning>=2.6` and `torchmetrics` are required.
+  deepkeel's own training loop, strategies, `Precision`, `CheckpointManager`, and callback base class
+  are gone; Lightning does that work.
+  - `Trainer` keeps its arguments and `fit` / `validate`, and builds a `lightning.Trainer`
+    (`trainer.lightning`). Any other Lightning argument passes through `lightning={...}` or
+    `trainer.lightning` in the config. `Trainer.epoch` is now the number of epochs completed.
+  - New `TaskModule` (a `LightningModule` driven by a `Task`) and `DataModule` (a
+    `LightningDataModule`); both work with a plain `lightning.Trainer`.
+  - Callbacks are `lightning.pytorch.Callback`s. `model_checkpoint`, `early_stopping`, and `ema` are
+    Lightning's `ModelCheckpoint`, `EarlyStopping`, and `EMAWeightAveraging` with deepkeel's defaults;
+    `lr_monitor`, `device_stats`, `swa`, `timer`, `rich_progress_bar`, and `accumulation_schedule`
+    name more of Lightning's, and any other is named by its class path. Custom callbacks written
+    against the old hooks (`on_validation_end(trainer, model, metrics)`, ...) must move to Lightning's.
+    `ModelCheckpoint(save_best=...)` and `EMA(validate_with_ema=...)` no longer exist.
+  - Precision uses Lightning's names: `32-true`, `16-mixed`, `bf16-mixed`, `bf16-true`. `32` and
+    `fp16-mixed` are still read.
+  - Strategies are Lightning's: `ddp` and its variants, `deepspeed`, and FSDP2 through
+    `ModelParallelStrategy` as `fsdp` and `hsdp`. The `STRATEGIES` registry and `DistributedContext`
+    are removed.
+  - Checkpoints are Lightning `.ckpt` files in `<run>/checkpoints`: `stepNNNNNNNN.ckpt` for the last
+    `output.keep_last` epochs, `last.ckpt` (what a rerun resumes from), and `best.ckpt` when a
+    `model_checkpoint` callback monitors a metric. Checkpoints written by earlier versions cannot be
+    resumed.
+  - A `Metric` is a `torchmetrics.Metric`: call `super().__init__()` and register running totals with
+    `add_state(..., dist_reduce_fx="sum")`. `TorchMetric` wraps any torchmetrics metric.
+  - An `ExperimentLogger` is a Lightning `Logger`; `log_metrics(metrics, step)` has no `epoch`
+    argument (Lightning puts `epoch` in the metrics). New tracking backends `csv` and `tensorboard`
+    are Lightning's loggers. `build_logger` no longer takes a strategy.
+  - A `DataSource` implements `prepare()` (download; Lightning runs it on one process per machine)
+    and `root()` (the local folder) instead of `prepare(strategy) -> Path`. `build_datasets` no
+    longer takes a strategy.
+  - `deepkeel train` lets Lightning start the per-GPU processes. A SLURM launch runs one task per GPU
+    under `srun`, so Lightning requeues a preempted job; an SSH launch still uses `torchrun`.
+- Validation during multi-GPU training splits the data as Lightning does, padding it to divide evenly,
+  so its metrics can differ from a single-GPU evaluation by the few repeated samples. `deepkeel eval`
+  runs on one process and is exact.
+- Resuming continues from the last finished epoch, not from the middle of one.
+- Logged training metrics are `train/loss`, `train/lr`, and `train/grad_norm`;
+  `train/samples_per_sec` and `system/max_memory_gb` are replaced by Lightning's progress bar and
+  the `device_stats` callback.
 - **Breaking:** components no longer use `__call__`; each has an explicitly named method.
   Preprocessors implement `preprocess(raw)`, postprocessors `postprocess(outputs, batch)`,
   augmentations `augment(sample)`, and a pipeline runs with `pipeline.predict(inputs)`.
@@ -29,6 +69,7 @@ All notable changes are documented here. The project follows [Semantic Versionin
   `__init__`, and unknown strategy arguments are rejected instead of ignored.
 
 ### Fixed
+- `load_config` changed the dict it was given, so an override leaked into the caller's config.
 - A `comet_artifact` data source given both `type` and `name` lost its `name` argument and failed to build.
 
 ## [0.1.0] - 2026-12-03
