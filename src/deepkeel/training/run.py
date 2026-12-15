@@ -59,8 +59,7 @@ def run_training(cfg: ExperimentConfig) -> dict[str, Any]:
                           experiment_key=key_file.read_text().strip() if resuming and key_file.exists() else None)
     if is_main_process() and logger.experiment_key:
         key_file.write_text(str(logger.experiment_key))
-    config_dict = cfg.model_dump(mode="json")
-    logger.log_config(config_dict)
+    logger.log_config(cfg.model_dump(mode="json"))
     logger.log_environment(environment_info())
 
     # Model first: its pretrained weights decide the preprocessing.
@@ -79,17 +78,18 @@ def run_training(cfg: ExperimentConfig) -> dict[str, Any]:
     task = TASKS.build(cfg.task)
     trainer = Trainer.from_config(
         t, task, optim=cfg.optim, finetune=cfg.finetune, callbacks=build_callbacks(cfg.callbacks), logger=logger,
-        output_dir=run_dir, keep_last=cfg.output.keep_last, config=config_dict,
+        output_dir=run_dir, keep_last=cfg.output.keep_last,
     )
+    lightning = trainer.lightning
     trained = trainer.fit(model, datamodule=datamodule)
     metrics = trainer.validate()
     if metrics:
-        logger.log_metrics({f"final/{k}": v for k, v in metrics.items()}, step=trainer.global_step)
+        logger.log_metrics({f"final/{k}": v for k, v in metrics.items()}, step=lightning.global_step)
 
     pipeline_dir = None
-    if cfg.output.save_pipeline and not t.fast_dev_run and not trainer.interrupted:
-        state = _export_state(trained, trainer)  # collective under FSDP
-        if trainer.is_main_process:
+    if cfg.output.save_pipeline and not t.fast_dev_run and not lightning.interrupted:
+        state = _export_state(trained, sharded=trainer.sharded)  # with fsdp every process takes part
+        if lightning.is_global_zero:
             export_model = build_model(cfg.model, for_inference=True)
             export_model.load_state_dict(state)
             post_spec = cfg.postprocessor or task.default_postprocessor() or {"name": "raw"}
@@ -98,9 +98,9 @@ def run_training(cfg: ExperimentConfig) -> dict[str, Any]:
                 "task": cfg.task,
                 "metrics": metrics,
                 "data": source.model_dump(mode="json") if source else None,
-                "training": {"precision": str(trainer.lightning.precision),
-                             "strategy": type(trainer.lightning.strategy).__name__, "epochs": trainer.epoch,
-                             "steps": trainer.global_step, "tracking_key": logger.experiment_key},
+                "training": {"precision": str(lightning.precision), "strategy": type(lightning.strategy).__name__,
+                             "epochs": lightning.current_epoch, "steps": lightning.global_step,
+                             "tracking_key": logger.experiment_key},
             })
             pipeline_dir = pipeline.save(run_dir / "pipeline")
             name = cfg.output.register_model or cfg.tracking.experiment_name or run_dir.name
@@ -109,11 +109,16 @@ def run_training(cfg: ExperimentConfig) -> dict[str, Any]:
     return {"metrics": metrics, "pipeline": pipeline_dir, "run_dir": run_dir}
 
 
-def _export_state(trained: nn.Module, trainer: Trainer) -> dict[str, torch.Tensor]:
+def _export_state(trained: nn.Module, sharded: bool) -> dict[str, torch.Tensor]:
+    """Full weights of the trained network on CPU, as the pipeline stores them."""
     if hasattr(trained, "merge_and_unload"):  # LoRA: fold the adapters into the weights
-        if trainer.sharded:
+        if sharded:
             raise NotImplementedError("Exporting a LoRA model trained with fsdp is not supported yet")
         trained = trained.merge_and_unload()  # type: ignore[operator]  # a peft model, typed as nn.Module
-        return {k: v.detach().cpu() for k, v in trained.state_dict().items()}
-    state = trainer.final_state_dict()
-    return {k.replace("_orig_mod.", ""): v for k, v in state.items()}
+    if sharded:
+        from torch.distributed.checkpoint.state_dict import StateDictOptions, get_model_state_dict
+
+        state = get_model_state_dict(trained, options=StateDictOptions(full_state_dict=True, cpu_offload=True))
+    else:
+        state = {k: v.detach().cpu() for k, v in trained.state_dict().items()}
+    return state

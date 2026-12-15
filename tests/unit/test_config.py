@@ -17,10 +17,10 @@ def test_defaults_and_overrides():
     assert cfg.trainer.precision == "bf16-mixed"
 
 
-def test_precision_uses_lightning_names_and_reads_the_old_ones():
+def test_precision_uses_lightning_names():
     assert load_config(BASE, ["trainer.precision=16-mixed"]).trainer.precision == "16-mixed"
-    assert load_config(BASE, ["trainer.precision=32"]).trainer.precision == "32-true"
-    assert load_config(BASE, ["trainer.precision=fp16-mixed"]).trainer.precision == "16-mixed"
+    with pytest.raises(ConfigError, match="32-true"):  # the message lists the valid names
+        load_config(BASE, ["trainer.precision=fp16-mixed"])
 
 
 def test_lightning_arguments_pass_through():

@@ -7,12 +7,12 @@ from pathlib import Path
 from typing import Any
 
 import torch
+from torch.utils.data import DataLoader
 
 from deepkeel.config.schema import ExperimentConfig
 from deepkeel.core.interfaces import Task
 from deepkeel.core.registry import TASKS
 from deepkeel.data.builder import build_datasets
-from deepkeel.data.loaders import build_dataloader
 from deepkeel.pipeline import Pipeline
 from deepkeel.utils.logging import get_logger
 
@@ -22,8 +22,9 @@ log = get_logger(__name__)
 @torch.inference_mode()
 def evaluate(pipeline: Pipeline, dataset: Any, task: Task, batch_size: int = 64, num_workers: int = 0,
              predictions_path: str | Path | None = None) -> dict[str, float]:
-    loader = build_dataloader(dataset, batch_size, collate_fn=pipeline.preprocessor.collate,
-                              num_workers=num_workers, pin_memory=False, train=False)
+    loader = DataLoader(dataset, batch_size, collate_fn=pipeline.preprocessor.collate, num_workers=num_workers)
+    for metric in task.metrics.values():
+        metric.to(pipeline.device)
     task.reset_metrics()
     loss_sum, count = 0.0, 0
     writer = open(predictions_path, "w", encoding="utf-8") if predictions_path else None
@@ -31,8 +32,7 @@ def evaluate(pipeline: Pipeline, dataset: Any, task: Task, batch_size: int = 64,
         for batch in loader:
             batch = {k: v.to(pipeline.device) if isinstance(v, torch.Tensor) else v for k, v in batch.items()}
             outputs = pipeline.model(batch)
-            for metric in task.metrics:
-                metric.update(outputs, batch)
+            task.update_metrics(outputs, batch)
             n = int(batch["labels"].shape[0])
             loss_sum += float(task.compute_loss(outputs, batch)) * n
             count += n

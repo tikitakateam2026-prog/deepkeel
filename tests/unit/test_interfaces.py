@@ -1,6 +1,7 @@
 import pytest
 import torch
 from lightning.pytorch.loggers import Logger
+from torchmetrics import Metric
 
 import deepkeel  # noqa: F401  (registers the built-in components)
 from deepkeel.core.interfaces import (
@@ -8,17 +9,14 @@ from deepkeel.core.interfaces import (
     DataSource,
     DataSourceInfo,
     ExperimentLogger,
-    Metric,
     Postprocessor,
     Preprocessor,
-    RunRecords,
     Task,
 )
 from deepkeel.core.registry import (
     AUGMENTATIONS,
     DATA_SOURCES,
     LOGGERS,
-    METRICS,
     POSTPROCESSORS,
     PREPROCESSORS,
     TASKS,
@@ -26,9 +24,8 @@ from deepkeel.core.registry import (
 
 
 @pytest.mark.parametrize("registry, base", [
-    (PREPROCESSORS, Preprocessor), (POSTPROCESSORS, Postprocessor), (METRICS, Metric),
-    (TASKS, Task), (DATA_SOURCES, DataSource), (LOGGERS, RunRecords), (LOGGERS, Logger),
-    (AUGMENTATIONS, Augmentation),
+    (PREPROCESSORS, Preprocessor), (POSTPROCESSORS, Postprocessor), (TASKS, Task),
+    (DATA_SOURCES, DataSource), (LOGGERS, ExperimentLogger), (LOGGERS, Logger), (AUGMENTATIONS, Augmentation),
 ])
 def test_built_in_components_inherit_their_base(registry, base):
     for name in registry:
@@ -90,6 +87,12 @@ def test_task_needs_only_compute_loss_and_metrics():
     assert task.training_step(model, {"inputs": torch.ones(2, 3)})["loss"].item() == 1.0
     assert task.compute_metrics() == {}
     assert task.default_postprocessor() is None
+
+
+def test_built_in_tasks_use_torchmetrics():
+    for name, args in [("classification", {"num_classes": 3}), ("multilabel", {"num_labels": 3}), ("regression", {})]:
+        task = TASKS.build(name, **args)
+        assert task.metrics and all(isinstance(m, Metric) for m in task.metrics.values()), name
 
 
 def test_data_source_info_rejects_unknown_fields():

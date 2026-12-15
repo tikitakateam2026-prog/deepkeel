@@ -2,8 +2,8 @@
 
 Lightning calls its hooks at the right moments on the right processes, so nothing here knows about
 ranks: ``prepare_data`` (one process per machine) downloads, ``setup`` (every process) builds the
-datasets and checks them against the data contract, and the loaders are built with deepkeel's
-defaults. With several GPUs Lightning gives every process its own share of the data.
+datasets and checks them against the data contract, and the loaders get deepkeel's defaults
+(training drops the last incomplete batch, workers stay alive between epochs). With several GPUs Lightning gives every process its own share of the data.
 """
 
 from __future__ import annotations
@@ -13,14 +13,13 @@ from collections.abc import Callable
 from typing import Any
 
 import lightning as L
-from torch.utils.data import DataLoader, DistributedSampler
+from torch.utils.data import DataLoader, DistributedSampler, IterableDataset, default_collate
 
 from deepkeel.config.schema import DataConfig
 from deepkeel.core.interfaces import Augmentation, DataSource, DataSourceInfo, Preprocessor
 from deepkeel.core.types import Batch, Sample
 from deepkeel.core.validation import checked_init
 from deepkeel.data.builder import build_datasets
-from deepkeel.data.loaders import build_dataloader
 from deepkeel.data.sources import build_source
 from deepkeel.data.validation import validate_dataset
 
@@ -97,16 +96,25 @@ class DataModule(L.LightningDataModule):
         if isinstance(data, DataLoader):
             return data
         trainer = self.trainer
-        shuffle = train and not self._overfitting
+        streaming = isinstance(data, IterableDataset)  # has no length: it cannot be shuffled or sampled
+        shuffle = train and not streaming and not self._overfitting
         sampler = None
         # A DistributedSampler shuffles with (seed + epoch) only, so a resumed run repeats the order.
         # One process gets a single replica of it; with several, Lightning puts in its own.
-        if shuffle and hasattr(data, "__len__") and (trainer is None or trainer.world_size == 1):
+        if shuffle and (trainer is None or trainer.world_size == 1):
             sampler = DistributedSampler(data, num_replicas=1, rank=0, shuffle=True, seed=self.seed)
         collate = self.collate_fn or getattr(data, "collate_fn", None)
         if collate is None and hasattr(data, "pre") and hasattr(data.pre, "collate"):
             collate = data.pre.collate
         on_cuda = trainer is not None and trainer.strategy.root_device.type == "cuda"
-        return build_dataloader(data, batch_size or (self.batch_size if train else self.eval_batch_size),
-                                sampler=sampler, collate_fn=collate, num_workers=self.num_workers,
-                                pin_memory=self.pin_memory and on_cuda, train=train, shuffle=shuffle)
+        return DataLoader(
+            data,
+            batch_size=batch_size or (self.batch_size if train else self.eval_batch_size),
+            sampler=sampler,
+            shuffle=shuffle and sampler is None,
+            collate_fn=collate or default_collate,
+            num_workers=self.num_workers,
+            pin_memory=self.pin_memory and on_cuda,
+            persistent_workers=self.num_workers > 0,
+            drop_last=train and not streaming,
+        )

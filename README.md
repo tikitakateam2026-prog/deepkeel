@@ -23,7 +23,7 @@ For the motivation and the full picture, open [`docs/overview.html`](docs/overvi
 |---|---|
 | **Any domain, one trainer** | Domains are plugins; the core knows nothing about images, text, or audio. |
 | **Every training mode** | From scratch, fine-tuning, frozen backbone, partial freeze, progressive unfreezing, LoRA, `init_from` your own model, exact resume. |
-| **One GPU to a cluster** | Lightning's strategies (`ddp`, FSDP2 as `fsdp` / `hsdp`, `deepspeed`); local, two servers over SSH, or SLURM. No project code changes. |
+| **One GPU to a cluster** | Lightning's strategies (`ddp`, FSDP2 as `fsdp` / `hsdp`, `deepspeed`); one machine, several servers over SSH, or SLURM. No project code changes. |
 | **Mixed precision** | Lightning's `bf16-mixed`, `16-mixed` with loss scaling, `bf16-true`, or `32-true`. |
 | **Crash-safe** | A checkpoint after every epoch; run the same command again to resume. SLURM preemption saves and requeues. |
 | **Reproducible** | Every run records its resolved config, git commit, environment, and dataset version. |
@@ -98,11 +98,11 @@ A complete example with one config per training mode is in [`examples/image_clas
 | The training loop, validation, sanity check, progress bar | `TaskModule`: one `LightningModule` for every task, driven by a `Task` (loss + metrics) |
 | Devices, DDP, FSDP2, DeepSpeed, starting one process per GPU | `trainer.strategy` / `trainer.devices` in the config; `--launch` files for SSH and SLURM |
 | Mixed precision, gradient accumulation and clipping | The `trainer` config section, validated before anything starts |
-| `ModelCheckpoint`, `EarlyStopping`, EMA, SWA, every other callback | Short config names with defaults; any Lightning callback by class path |
+| `ModelCheckpoint`, `EarlyStopping`, EMA, SWA, every other callback | Naming them in the config (any of them by class path); progressive unfreezing |
 | Checkpoint files and restoring them | One folder per run; rerun the command to resume; best weights restored for the export |
-| Metric state and its sync across GPUs (`torchmetrics`) | `Metric`: a `torchmetrics.Metric` that takes the model outputs and the batch |
+| The metrics and their sync across GPUs (`torchmetrics`) | Each task picks its metrics and feeds them the model outputs |
 | `prepare_data` on one process per machine, `setup` on all | `DataModule`: data sources, the data contract check, loaders with good defaults |
-| The `Logger` interface, CSV and TensorBoard loggers | Comet and local loggers, plus the run's config, data version, environment, and pipeline |
+| The `Logger` interface | Comet and local loggers that also record the run's config, data version, environment, and pipeline |
 
 Everything `lightning.Trainer` accepts that deepkeel does not name goes under `trainer.lightning`:
 
@@ -113,7 +113,7 @@ trainer:
   lightning: {val_check_interval: 0.25, profiler: simple}
 callbacks:
   - {name: model_checkpoint, monitor: val/accuracy, mode: max}
-  - {name: lr_monitor}
+  - {name: early_stopping, monitor: val/accuracy, mode: max}
   - {name: lightning.pytorch.callbacks.StochasticWeightAveraging, swa_lrs: 0.01}
 ```
 
@@ -139,12 +139,15 @@ training only. The contract is checked on a few samples before training starts.
 
 ### Custom components
 
-Preprocessors, augmentations, postprocessors, metrics, tasks, data sources, and experiment loggers
+Preprocessors, augmentations, postprocessors, tasks, data sources, and experiment loggers
 inherit the base classes exported by `deepkeel`: `Preprocessor`, `Augmentation`, `Postprocessor`,
-`Metric`, `Task`, `DataSource`, and `ExperimentLogger`. A class that leaves out a required method fails when it is built, before training
-starts; optional methods have defaults. A `Metric` is a `torchmetrics.Metric` (register its totals with
-`add_state` and they are combined across GPUs), an `ExperimentLogger` is a Lightning `Logger`, and a
-callback is a `lightning.pytorch.Callback`.
+`Task`, `DataSource`, and `ExperimentLogger`. A class that leaves out a required method fails when it is built, before training
+starts; optional methods have defaults.
+
+What Lightning already defines has no deepkeel base class. A metric is a `torchmetrics.Metric`: a task
+lists its metrics by name in `self.metrics`, and they are fed the logits and labels (override
+`Task.update_metrics` to feed them something else). A callback is a `lightning.pytorch.Callback`. An
+`ExperimentLogger` is a Lightning `Logger` with a few more hooks.
 
 Registering a class makes pydantic check its constructor arguments against their type hints, so a wrong
 value fails when the component is built: `in_features: "eight"` raises a `ValidationError` naming the
@@ -224,12 +227,12 @@ src/deepkeel/
 ├── storage/       local, fsspec and comet:// URIs with a version-aware cache
 ├── models/        backbone + neck + head, builder, pretrained loading, fine-tuning rules
 ├── tasks/         classification, multi-label, regression
-├── losses/  metrics/  optim/  postprocessing/
+├── losses/  optim/  postprocessing/
 ├── training/      the Trainer (builds lightning.Trainer), the TaskModule, callbacks, run
 ├── pipeline/      the deployable bundle
 ├── evaluation/  inference/  export/
-├── tracking/      local, Comet, CSV and TensorBoard loggers (all Lightning loggers)
-├── launch/        local, ssh (torchrun), slurm (srun)
+├── tracking/      local and Comet loggers (Lightning loggers)
+├── launch/        several servers: ssh (torchrun), slurm (srun)
 ├── cli/           the deepkeel command
 └── vision/        vision plugin (pip install "deepkeel[vision]")
 ```

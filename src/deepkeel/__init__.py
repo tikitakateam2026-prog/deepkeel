@@ -15,10 +15,8 @@ from deepkeel.core.interfaces import (
     DataSource,
     DataSourceInfo,
     ExperimentLogger,
-    Metric,
     Postprocessor,
     Preprocessor,
-    RunRecords,
     Task,
 )
 from deepkeel.core.registry import (
@@ -30,30 +28,18 @@ from deepkeel.core.registry import (
     HEADS,
     LOGGERS,
     LOSSES,
-    METRICS,
     MODELS,
     NECKS,
-    OPTIMIZERS,
     POSTPROCESSORS,
     PREPROCESSORS,
-    SCHEDULERS,
     TASKS,
 )
-from deepkeel.data import BaseDataset, DataModule, build_dataloader, validate_dataset
-from deepkeel.metrics import TorchMetric
+from deepkeel.data import BaseDataset, DataModule, validate_dataset
 from deepkeel.models import BackboneHeadModel, build_model, load_weights
 from deepkeel.pipeline import Pipeline
 from deepkeel.postprocessing import ClassificationPostprocessor
 from deepkeel.tasks import BaseTask, ClassificationTask, MultiLabelTask, RegressionTask
-from deepkeel.training import (
-    EMA,
-    Callback,
-    EarlyStopping,
-    ModelCheckpoint,
-    ProgressiveUnfreeze,
-    TaskModule,
-    Trainer,
-)
+from deepkeel.training import ModelCheckpoint, ProgressiveUnfreeze, TaskModule, Trainer
 from deepkeel.training.run import run_training
 
 __all__ = [
@@ -62,16 +48,12 @@ __all__ = [
     "ConfigError", "ExperimentConfig", "load_config",
     # registries
     "AUGMENTATIONS", "BACKBONES", "CALLBACKS", "DATA_SOURCES", "DATASETS", "HEADS", "LOGGERS", "LOSSES",
-    "METRICS", "MODELS", "NECKS", "OPTIMIZERS", "POSTPROCESSORS", "PREPROCESSORS", "SCHEDULERS",
-    "TASKS",
+    "MODELS", "NECKS", "POSTPROCESSORS", "PREPROCESSORS", "TASKS",
     # base classes for components
-    "Augmentation", "DataSource", "DataSourceInfo", "ExperimentLogger", "Metric",
-    "Postprocessor", "Preprocessor", "RunRecords", "Task",
+    "Augmentation", "DataSource", "DataSourceInfo", "ExperimentLogger", "Postprocessor", "Preprocessor", "Task",
     # building blocks
-    "BaseDataset", "build_dataloader", "validate_dataset", "BackboneHeadModel", "build_model", "load_weights",
+    "BaseDataset", "validate_dataset", "BackboneHeadModel", "build_model", "load_weights",
     "BaseTask", "ClassificationTask", "MultiLabelTask", "RegressionTask", "ClassificationPostprocessor",
-    "TorchMetric",
     # training (on PyTorch Lightning) and inference
-    "Trainer", "TaskModule", "DataModule", "Callback", "EMA", "EarlyStopping", "ModelCheckpoint",
-    "ProgressiveUnfreeze", "run_training", "Pipeline",
+    "Trainer", "TaskModule", "DataModule", "ModelCheckpoint", "ProgressiveUnfreeze", "run_training", "Pipeline",
 ]

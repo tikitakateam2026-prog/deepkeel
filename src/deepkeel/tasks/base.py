@@ -1,4 +1,4 @@
-"""A task connects model outputs, the loss, and metrics. The trainer only calls ``Task`` methods,
+"""A task connects model outputs, the loss, and metrics. Training only calls ``Task`` methods,
 so it never needs to know whether it trains a classifier, a regressor, or a language model."""
 
 from __future__ import annotations
@@ -7,8 +7,7 @@ import torch
 from torch import nn
 
 from deepkeel.core.interfaces import Task
-from deepkeel.core.types import LABELS, Batch, ModelOutput
-from deepkeel.models.composite import output_logits
+from deepkeel.core.types import LABELS, Batch, ModelOutput, output_logits
 
 
 class BaseTask(Task):

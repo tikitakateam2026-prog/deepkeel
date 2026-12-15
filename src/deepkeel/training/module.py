@@ -19,7 +19,6 @@ from lightning.pytorch.utilities import grad_norm
 from torch import nn
 from torchmetrics import MeanMetric
 
-from deepkeel.__about__ import __version__
 from deepkeel.config.schema import FinetuneConfig, OptimConfig
 from deepkeel.core.interfaces import Task
 from deepkeel.core.types import Batch, ModelOutput
@@ -53,26 +52,25 @@ class TaskModule(L.LightningModule):
     """``model`` trained on ``task`` with the ``optim`` and ``finetune`` rules.
 
     Logs ``train/loss``, ``train/lr`` and ``train/grad_norm`` every ``log_every_n_steps``, and
-    ``val/loss`` plus the task's metrics (``val/<name>``) after every validation.
+    ``val/loss`` plus the task's metrics (``val/<name>``) after every validation. The progress bar
+    shows the validation metrics too, except the per-class ones.
     """
 
     @checked_init
     def __init__(self, model: nn.Module, task: Task, optim: OptimConfig | dict[str, Any] | None = None,
                  finetune: FinetuneConfig | dict[str, Any] | None = None, *,
-                 activation_checkpointing: bool = False, compile: bool = False,
-                 config: dict[str, Any] | None = None):
+                 activation_checkpointing: bool = False, compile: bool = False):
         super().__init__()
         self.task = task
         self.optim_cfg = optim if isinstance(optim, OptimConfig) else OptimConfig(**(optim or {}))
         self.finetune_cfg = finetune if isinstance(finetune, FinetuneConfig) else FinetuneConfig(**(finetune or {}))
-        self.config = config or {}
         self.model = apply_finetune(model, self.finetune_cfg)
         if activation_checkpointing:
             log.info("Activation checkpointing on %d blocks", apply_activation_checkpointing(self.model))
         if compile:
             self.model = torch.compile(self.model)
         # The task's loss and metrics are modules too: registered here, Lightning moves them with the model.
-        parts = [getattr(task, "loss_fn", None), *task.metrics]
+        parts = [getattr(task, "loss_fn", None), *task.metrics.values()]
         self.task_modules = nn.ModuleList([m for m in parts if isinstance(m, nn.Module)])
         self.val_loss = MeanMetric()
 
@@ -114,7 +112,9 @@ class TaskModule(L.LightningModule):
         # already; sync_dist only tells Lightning so.
         metrics = {"val/loss": self.val_loss.compute()}
         metrics.update({f"val/{k}": v for k, v in self.task.compute_metrics().items()})
-        self.log_dict(metrics, sync_dist=True)
+        per_class = {k: v for k, v in metrics.items() if k.count("/") > 1}
+        self.log_dict({k: v for k, v in metrics.items() if k not in per_class}, prog_bar=True, sync_dist=True)
+        self.log_dict(per_class, sync_dist=True)
 
     # ------------------------------------------------------------------------------- optimizer
     def configure_optimizers(self) -> dict[str, Any]:
@@ -124,9 +124,6 @@ class TaskModule(L.LightningModule):
         optimizer = build_optimizer(self.model, self.optim_cfg, self.finetune_cfg)
         scheduler = build_scheduler(optimizer, self.optim_cfg, int(total_steps))
         return {"optimizer": optimizer, "lr_scheduler": {"scheduler": scheduler, "interval": "step"}}
-
-    def on_save_checkpoint(self, checkpoint: dict[str, Any]) -> None:
-        checkpoint["deepkeel"] = {"version": __version__, "config": self.config}
 
 
 class ShardedTaskModule(TaskModule):

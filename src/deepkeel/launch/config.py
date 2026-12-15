@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 class LaunchConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    backend: Literal["local", "ssh", "slurm"] = "local"
+    backend: Literal["ssh", "slurm"]
     nodes: list[str] | int = 1                   # ssh: host list (first is the master); slurm: node count
     gpus_per_node: int = Field(1, ge=1)
     master_port: int = 29500                     # ssh

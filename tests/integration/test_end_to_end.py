@@ -64,13 +64,6 @@ def test_rerun_resumes_and_continues_the_same_experiment(tmp_path):
     assert max(row["step"] for row in rows) == 16  # 8 steps per epoch: the second run trained only the second
 
 
-def test_lightning_csv_logger_as_tracking_backend(tmp_path):
-    cfg = load_config(CFG, [f"output.dir={tmp_path}", "trainer.max_epochs=1", "tracking.backend=csv"])
-    run_training(cfg)
-    assert "val/accuracy" in (tmp_path / "tracking" / "metrics.csv").read_text().splitlines()[0]
-    assert "optim.lr" in (tmp_path / "tracking" / "hparams.yaml").read_text()
-
-
 def test_data_source_is_prepared_by_lightning(tmp_path):
     from deepkeel.core.interfaces import DataSource, DataSourceInfo
     from deepkeel.core.registry import DATA_SOURCES

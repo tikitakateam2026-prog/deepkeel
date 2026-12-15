@@ -1,9 +1,9 @@
-"""Start training on the hardware a launch file describes: this machine, several servers over
-SSH, or a SLURM job.
+"""Start training on several machines, as a launch file describes them: servers reached over
+SSH, or a SLURM job. One machine needs no launch file: Lightning starts one process per GPU.
 
-On one machine and under SLURM, Lightning starts and connects the processes itself (under SLURM
-it also saves a checkpoint and requeues the job when it is preempted). Over SSH there is no
-scheduler, so each server runs ``torchrun``, whose environment Lightning recognises.
+Under SLURM, Lightning connects the processes itself, and saves a checkpoint and requeues the job
+when it is preempted. Over SSH there is no scheduler, so each server runs ``torchrun``, whose
+environment Lightning recognises.
 """
 
 from __future__ import annotations
@@ -34,13 +34,6 @@ def torchrun_args(nproc: int, nnodes: int = 1, node_rank: int = 0, master_addr: 
 
 def train_args(config: str, overrides: list[str]) -> list[str]:
     return ["-m", "deepkeel.cli.main", "train", config, *overrides]
-
-
-def run_local(config: str, overrides: list[str], env: dict[str, str] | None = None) -> int:
-    """Train on this machine with the launch file's environment. Lightning starts one process per GPU."""
-    cmd = [sys.executable, *train_args(config, overrides)]
-    log.info("Starting: %s", " ".join(cmd))
-    return subprocess.call(cmd, env={**os.environ, **(env or {})})
 
 
 def _stream(prefix: str, proc: subprocess.Popen) -> None:
@@ -114,8 +107,6 @@ def run_slurm(launch: LaunchConfig, config: str, overrides: list[str], dry_run: 
 def launch_training(launch: LaunchConfig, config: str, overrides: list[str], dry_run: bool = False) -> int:
     # The experiment must know the hardware it runs on.
     overrides = [*overrides, f"trainer.nodes={launch.num_nodes}", f"trainer.devices={launch.gpus_per_node}"]
-    if launch.backend == "local":
-        return run_local(config, overrides, launch.env)
     if launch.backend == "ssh":
         return run_ssh(launch, config, overrides)
     return run_slurm(launch, config, overrides, dry_run=dry_run)

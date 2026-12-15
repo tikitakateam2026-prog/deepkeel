@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import torch
 from torch import nn
 
 from deepkeel.core.types import INPUTS
@@ -41,10 +40,3 @@ def model_blocks(model: nn.Module) -> list[nn.Module]:
         if isinstance(found, (nn.ModuleList, nn.Sequential, list)):
             return list(found)
     return []
-
-
-def output_logits(out: dict[str, torch.Tensor]) -> torch.Tensor:
-    for key in ("logits", "predictions"):
-        if key in out:
-            return out[key]
-    raise KeyError(f"Model output has no 'logits' or 'predictions'; got {sorted(out)}")

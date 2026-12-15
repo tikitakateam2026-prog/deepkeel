@@ -33,12 +33,9 @@ class LocalLogger(ExperimentLogger):
         (self.dir / "config.yaml").write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
         self._write("params.json", flatten_dict(config))
 
-    def log_params(self, params: dict[str, Any]) -> None:
-        self._write("extra_params.json", params)
-
-    def log_metrics(self, metrics: dict[str, float], step: int, epoch: int | None = None) -> None:
+    def log_metrics(self, metrics: dict[str, float], step: int | None = None) -> None:
         with open(self.dir / "metrics.jsonl", "a", encoding="utf-8") as f:
-            f.write(json.dumps({"step": step, "epoch": epoch, **metrics}) + "\n")
+            f.write(json.dumps({"step": step, **metrics}) + "\n")  # Lightning puts the epoch in the metrics
 
     def log_data_source(self, info: DataSourceInfo) -> None:
         self._write("data.json", info.model_dump(mode="json"))

@@ -12,9 +12,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-# The names PyTorch Lightning uses. The older deepkeel spellings are still read.
+# The names PyTorch Lightning uses.
 Precision = Literal["32-true", "16-mixed", "bf16-mixed", "bf16-true", "64-true"]
-PRECISION_ALIASES = {"32": "32-true", "fp16-mixed": "16-mixed", "16": "16-mixed", "bf16": "bf16-mixed", "64": "64-true"}
 # ``single`` is one process; ``fsdp`` and ``hsdp`` are FSDP2 through Lightning's ModelParallelStrategy;
 # the rest are Lightning's own strategy names.
 StrategyName = Literal["auto", "single", "ddp", "ddp_spawn", "ddp_notebook", "ddp_find_unused_parameters_true",
@@ -87,14 +86,9 @@ class TrainerConfig(_Strict):
         description="Extra lightning.Trainer arguments, e.g. {profiler: simple, val_check_interval: 0.5}",
     )
 
-    @field_validator("precision", mode="before")
-    @classmethod
-    def _precision_name(cls, v: Any) -> Any:
-        return PRECISION_ALIASES.get(str(v), v)
-
 
 class TrackingConfig(_Strict):
-    backend: Literal["local", "comet", "csv", "tensorboard", "none"] = "local"
+    backend: Literal["local", "comet", "none"] = "local"
     workspace: str | None = None
     project: str | None = None
     experiment_name: str | None = None

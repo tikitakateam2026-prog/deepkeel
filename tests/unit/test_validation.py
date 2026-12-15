@@ -32,7 +32,7 @@ def test_wrong_argument_type_fails_when_built():
     with pytest.raises(ValidationError, match="in_features"):
         HEADS.build({"name": "linear", "in_features": "eight", "num_classes": 3})
     with pytest.raises(ValidationError, match="mode"):
-        registries.CALLBACKS.build({"name": "early_stopping", "mode": "minimum"})
+        registries.CALLBACKS.build({"name": "model_checkpoint", "mode": "minimum"})
 
 
 def test_config_shaped_values_are_accepted():

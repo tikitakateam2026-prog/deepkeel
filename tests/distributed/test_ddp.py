@@ -6,14 +6,16 @@ import subprocess
 import sys
 from pathlib import Path
 
+import lightning as L
 import pytest
 import torch
 
+from deepkeel.data import DataModule
 from deepkeel.data.datasets import SyntheticClassification
 from deepkeel.models import build_model
 from deepkeel.pipeline import Pipeline  # noqa: F401
 from deepkeel.tasks import ClassificationTask
-from deepkeel.training import Trainer
+from deepkeel.training import TaskModule
 
 pytestmark = [pytest.mark.distributed, pytest.mark.timeout(240)]
 WORKER = Path(__file__).with_name("_ddp_worker.py")
@@ -41,7 +43,9 @@ def test_ddp_trains_and_agrees_with_one_process(tmp_path):
                          "head": {"name": "linear", "num_classes": 3}})
     model.load_state_dict(rank0)
     val = SyntheticClassification(split="val", num_samples=101, in_features=8, num_classes=3)
-    single = Trainer(ClassificationTask(3), accelerator="cpu", precision="32-true", num_workers=0,
-                     output_dir=tmp_path / "single", resume_from=None).validate(model, val)
+    one_process = L.Trainer(accelerator="cpu", devices=1, logger=False, enable_checkpointing=False,
+                            enable_progress_bar=False, default_root_dir=tmp_path)
+    single = one_process.validate(TaskModule(model, ClassificationTask(3)), verbose=False,
+                                  datamodule=DataModule(val=val, num_workers=0))[0]
     assert ddp["val/accuracy"] == pytest.approx(single["val/accuracy"], abs=1.5 / 101)
     assert ddp["val/loss"] == pytest.approx(single["val/loss"], rel=0.05)

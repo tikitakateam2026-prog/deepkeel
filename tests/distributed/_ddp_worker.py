@@ -28,6 +28,6 @@ if __name__ == "__main__":
     state = {k: v.clone() for k, v in model.state_dict().items()}
     torch.save(state, os.path.join(out_dir, f"weights_rank{trainer.lightning.global_rank}.pt"))
     metrics = trainer.validate()
-    if trainer.is_main_process:
+    if trainer.lightning.is_global_zero:
         with open(os.path.join(out_dir, "metrics.json"), "w") as f:
             json.dump({**metrics, "world_size": trainer.lightning.world_size}, f)

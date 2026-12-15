@@ -4,8 +4,9 @@
 """
 
 import torch
+from lightning.pytorch.callbacks import EarlyStopping
 
-from deepkeel import ClassificationTask, EarlyStopping, ModelCheckpoint, Pipeline, Trainer, build_model
+from deepkeel import ClassificationTask, ModelCheckpoint, Pipeline, Trainer, build_model
 from deepkeel.data.datasets import SyntheticClassification
 from deepkeel.data.preprocessing import IdentityPreprocessor
 from deepkeel.postprocessing import ClassificationPostprocessor

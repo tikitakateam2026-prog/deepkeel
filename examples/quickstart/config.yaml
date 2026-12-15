@@ -21,7 +21,6 @@ trainer:
 callbacks:
   - {name: model_checkpoint, monitor: val/accuracy, mode: max}
   - {name: early_stopping, monitor: val/accuracy, mode: max, patience: 3}
-  - {name: print_metrics}
 
 tracking: {backend: local}
 output: {dir: runs/quickstart}

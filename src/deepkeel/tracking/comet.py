@@ -1,6 +1,6 @@
 """Comet experiment tracking.
 
-Only rank 0 creates the experiment. The experiment key is stored in every checkpoint, so a resumed
+Only rank 0 creates the experiment. The experiment key is stored in the run folder, so a resumed
 run continues the same experiment instead of starting a new one. The API key comes from the
 ``COMET_API_KEY`` environment variable, never from a config file.
 """
@@ -47,9 +47,6 @@ class CometLogger(ExperimentLogger):
     def log_config(self, config: dict[str, Any]) -> None:
         self.exp.log_parameters(flatten_dict(config))
         self.exp.log_asset_data(yaml.safe_dump(config, sort_keys=False), name="config.yaml", overwrite=True)
-
-    def log_params(self, params: dict[str, Any]) -> None:
-        self.exp.log_parameters(flatten_dict(params))
 
     def log_metrics(self, metrics: dict[str, float], step: int | None = None) -> None:
         epoch = metrics.get("epoch")  # Lightning adds it to every row

@@ -12,8 +12,6 @@ from deepkeel.core.registry import BACKBONES, HEADS, MODELS, NECKS
 from deepkeel.models.composite import BackboneHeadModel
 from deepkeel.models.pretrained import load_weights
 
-_BUILD_ONLY_KEYS = ("init_from", "strict")
-
 
 def _no_download(spec: dict[str, Any]) -> dict[str, Any]:
     spec = dict(spec)

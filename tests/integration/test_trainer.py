@@ -1,12 +1,13 @@
 import lightning as L
 import pytest
 import torch
+from lightning.pytorch.callbacks import EarlyStopping, EMAWeightAveraging, Timer
 
 from deepkeel.data import DataModule
 from deepkeel.data.datasets import SyntheticClassification
 from deepkeel.models import build_model
 from deepkeel.tasks import ClassificationTask
-from deepkeel.training import EMA, EarlyStopping, ModelCheckpoint, TaskModule, Trainer
+from deepkeel.training import ModelCheckpoint, TaskModule, Trainer
 from deepkeel.training.callbacks import build_callbacks
 from deepkeel.training.trainer import latest_checkpoint
 
@@ -55,7 +56,7 @@ def test_resume_equals_uninterrupted(tmp_path):
     second = _trainer(tmp_path / "split", max_epochs=4, seed=1, optim=const)
     resumed = second.fit(build_model(MODEL), train)
     assert second.resumed_from == latest_checkpoint(tmp_path / "split")
-    assert first.resumed_from is None and second.epoch == 4
+    assert first.resumed_from is None and second.lightning.current_epoch == 4
     for (k, a), (_, b) in zip(reference.state_dict().items(), resumed.state_dict().items(), strict=True):
         assert torch.allclose(a, b, atol=1e-5), k
 
@@ -96,15 +97,16 @@ def test_progressive_unfreeze(tmp_path):
 
 def test_ema_and_early_stopping_run(tmp_path):
     train, val = _data()
-    trainer = _trainer(tmp_path, max_epochs=5, callbacks=[EMA(decay=0.9), EarlyStopping(patience=1, min_delta=10.0)])
+    callbacks = [EMAWeightAveraging(decay=0.9), EarlyStopping(monitor="val/loss", patience=1, min_delta=10.0)]
+    trainer = _trainer(tmp_path, max_epochs=5, callbacks=callbacks)
     trainer.fit(build_model(MODEL), train, val)
-    assert trainer.epoch < 4  # stopped early
+    assert trainer.lightning.current_epoch < 4  # stopped early
 
 
 def test_bf16_mixed_on_cpu_is_close_to_fp32(tmp_path):
     train, val = _data()
     torch.manual_seed(0)
-    a = _trainer(tmp_path / "a", precision="32", resume_from=None)  # the old name for 32-true
+    a = _trainer(tmp_path / "a", precision="32-true", resume_from=None)
     a.fit(build_model(MODEL), train, val)
     torch.manual_seed(0)
     b = _trainer(tmp_path / "b", precision="bf16-mixed", resume_from=None)
@@ -129,7 +131,7 @@ def test_lightning_arguments_and_trainer_are_exposed(tmp_path):
     trainer = _trainer(tmp_path, max_epochs=1, lightning={"limit_train_batches": 3, "num_sanity_val_steps": 0})
     assert isinstance(trainer.lightning, L.Trainer)
     trainer.fit(build_model(MODEL), train, val)
-    assert trainer.global_step == 3 and trainer.epoch == 1 and trainer.is_main_process
+    assert trainer.lightning.global_step == 3 and trainer.lightning.current_epoch == 1
 
 
 def test_module_and_datamodule_work_with_a_plain_lightning_trainer(tmp_path):
@@ -142,15 +144,15 @@ def test_module_and_datamodule_work_with_a_plain_lightning_trainer(tmp_path):
     assert {"val/loss", "val/macro_f1", "train/loss"} <= set(lightning.callback_metrics)
 
 
-def test_callbacks_by_short_name_and_by_class_path():
-    from lightning.pytorch.callbacks import LearningRateMonitor, Timer
-
-    built = build_callbacks([{"name": "early_stopping", "patience": 2}, {"name": "lr_monitor"},
+def test_callbacks_by_name_and_by_class_path():
+    built = build_callbacks([{"name": "early_stopping", "monitor": "val/loss", "patience": 2},
+                             {"name": "ema", "decay": 0.99},
+                             {"name": "model_checkpoint", "monitor": "val/accuracy", "mode": "max"},
                              {"name": "lightning.pytorch.callbacks.Timer", "duration": "00:00:10:00"}])
-    assert isinstance(built[0], EarlyStopping) and isinstance(built[0], L.Callback) and built[0].patience == 2
-    assert isinstance(built[1], LearningRateMonitor) and isinstance(built[2], Timer)
-    with pytest.raises(KeyError, match="early_stopping"):
-        build_callbacks([{"name": "early_stoping"}])
+    assert type(built[0]) is EarlyStopping and built[0].patience == 2  # Lightning's own classes
+    assert type(built[1]) is EMAWeightAveraging and isinstance(built[2], ModelCheckpoint) and type(built[3]) is Timer
+    with pytest.raises(KeyError, match="model_checkpoint"):
+        build_callbacks([{"name": "model_checkpont"}])
 
 
 def test_non_finite_loss_stops_with_a_clear_error(tmp_path):

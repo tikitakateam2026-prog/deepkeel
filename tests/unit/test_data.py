@@ -1,7 +1,7 @@
 import pytest
 import torch
 
-from deepkeel.data import DataContractError, build_dataloader, validate_dataset
+from deepkeel.data import DataContractError, DataModule, validate_dataset
 from deepkeel.data.datasets import CSVTable, SyntheticClassification
 from deepkeel.data.preprocessing import IdentityPreprocessor, StandardizePreprocessor
 from deepkeel.storage.uri import parse_comet_uri
@@ -10,9 +10,15 @@ from deepkeel.storage.uri import parse_comet_uri
 def test_synthetic_dataset_follows_contract():
     ds = SyntheticClassification(num_samples=32, in_features=4, num_classes=3)
     validate_dataset(ds, num_classes=3)
-    batch = next(iter(build_dataloader(ds, 8, num_workers=0, collate_fn=IdentityPreprocessor().collate)))
+    data = DataModule(ds, ds, batch_size=8, eval_batch_size=5, num_workers=0, collate_fn=IdentityPreprocessor().collate)
+    batch = next(iter(data.train_dataloader()))
     assert batch["inputs"].shape == (8, 4)
     assert batch["labels"].shape == (8,)
+    # Training shuffles (the same way for a given seed and epoch) and drops the incomplete batch.
+    first = [b["labels"].tolist() for b in data.train_dataloader()]
+    assert first == [b["labels"].tolist() for b in data.train_dataloader()] and len(first) == 4
+    assert [len(b["labels"]) for b in data.val_dataloader()] == [5, 5, 5, 5, 5, 5, 2]
+    assert torch.cat([b["inputs"] for b in data.val_dataloader()]).equal(ds.x)
 
 
 def test_contract_errors_are_clear():

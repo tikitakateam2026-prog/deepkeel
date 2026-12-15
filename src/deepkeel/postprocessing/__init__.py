@@ -9,8 +9,7 @@ import torch
 
 from deepkeel.core.interfaces import Postprocessor
 from deepkeel.core.registry import POSTPROCESSORS
-from deepkeel.core.types import Batch
-from deepkeel.models.composite import output_logits
+from deepkeel.core.types import Batch, output_logits
 
 
 @POSTPROCESSORS.register("classification")

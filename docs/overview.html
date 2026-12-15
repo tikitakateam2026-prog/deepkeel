@@ -380,12 +380,12 @@ deepkeel serve --pipeline comet://registry/my-team/defect-detector:1.0.0
         <tr><td><strong>Training</strong></td><td>The loop, validation, the sanity check, the progress bar</td><td><code>TaskModule</code>: one module for every task, so nobody writes a <code>LightningModule</code></td></tr>
         <tr><td><strong>Hardware</strong></td><td>Devices, DDP, FSDP, DeepSpeed, one process per GPU</td><td>One config value, plus launch files for SSH and SLURM</td></tr>
         <tr><td><strong>Numbers</strong></td><td>Mixed precision, gradient accumulation and clipping</td><td>A <code>trainer</code> config section that is checked before anything starts</td></tr>
-        <tr><td><strong>Callbacks</strong></td><td>Checkpoints, early stopping, EMA, SWA, and the rest</td><td>Short config names with good defaults; any Lightning callback by its class path</td></tr>
+        <tr><td><strong>Callbacks</strong></td><td>Checkpoints, early stopping, EMA, SWA, and the rest</td><td>Naming them in the config (any of them, by class path), plus progressive unfreezing</td></tr>
         <tr><td><strong>Checkpoints</strong></td><td>Writing and restoring them</td><td>One folder per run, resume by rerunning, best weights restored for the export</td></tr>
-        <tr><td><strong>Metrics</strong></td><td>Combining counts across GPUs (<code>torchmetrics</code>)</td><td>Metrics that read the model outputs and the batch, chosen by the task</td></tr>
+        <tr><td><strong>Metrics</strong></td><td>The metrics themselves, combined across GPUs (<code>torchmetrics</code>)</td><td>Each task picks its metrics and feeds them the model outputs</td></tr>
         <tr><td><strong>Data</strong></td><td>Downloading once per machine, building on every process</td><td><code>DataModule</code>: versioned data sources, the data contract check, loaders</td></tr>
         <tr><td><strong>Fine-tuning</strong></td><td></td><td>Freezing, progressive unfreezing, LoRA, learning-rate multipliers</td></tr>
-        <tr><td><strong>Tracking</strong></td><td>The logger interface, CSV and TensorBoard</td><td>Comet, the run's config, data version, environment, and model registry</td></tr>
+        <tr><td><strong>Tracking</strong></td><td>The logger interface</td><td>Comet and local loggers that also record the run's config, data version, environment, and model registry</td></tr>
         <tr><td><strong>After training</strong></td><td></td><td>The Pipeline, evaluation, export, batch inference, serving</td></tr>
       </tbody>
     </table>
