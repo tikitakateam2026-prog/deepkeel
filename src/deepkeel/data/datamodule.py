@@ -13,7 +13,7 @@ from collections.abc import Callable
 from typing import Any
 
 import lightning as L
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, DistributedSampler
 
 from deepkeel.config.schema import DataConfig
 from deepkeel.core.interfaces import Augmentation, DataSource, DataSourceInfo, Preprocessor
@@ -21,7 +21,6 @@ from deepkeel.core.types import Batch, Sample
 from deepkeel.core.validation import checked_init
 from deepkeel.data.builder import build_datasets
 from deepkeel.data.loaders import build_dataloader
-from deepkeel.data.samplers import EpochSeededSampler
 from deepkeel.data.sources import build_source
 from deepkeel.data.validation import validate_dataset
 
@@ -100,10 +99,10 @@ class DataModule(L.LightningDataModule):
         trainer = self.trainer
         shuffle = train and not self._overfitting
         sampler = None
-        # One process: a shuffle that depends only on (seed, epoch), so a resumed run repeats it.
-        # Several: Lightning swaps in a DistributedSampler, which is seeded the same way.
+        # A DistributedSampler shuffles with (seed + epoch) only, so a resumed run repeats the order.
+        # One process gets a single replica of it; with several, Lightning puts in its own.
         if shuffle and hasattr(data, "__len__") and (trainer is None or trainer.world_size == 1):
-            sampler = EpochSeededSampler(data, seed=self.seed)
+            sampler = DistributedSampler(data, num_replicas=1, rank=0, shuffle=True, seed=self.seed)
         collate = self.collate_fn or getattr(data, "collate_fn", None)
         if collate is None and hasattr(data, "pre") and hasattr(data.pre, "collate"):
             collate = data.pre.collate
