@@ -227,10 +227,14 @@ src/deepkeel/
 ├── storage/       local, fsspec and comet:// URIs with a version-aware cache
 ├── models/        backbone + neck + head, builder, pretrained loading, fine-tuning rules
 ├── tasks/         classification, multi-label, regression
-├── losses/  optim/  postprocessing/
+├── losses.py      the losses a task can name
+├── optim.py       optimizer and learning-rate schedule from the config
+├── postprocessing.py   logits to final answers, saved with the pipeline
 ├── training/      the Trainer (builds lightning.Trainer), the TaskModule, callbacks, run
 ├── pipeline/      the deployable bundle
-├── evaluation/  inference/  export/
+├── evaluation.py  deepkeel eval: score a saved pipeline
+├── inference.py   deepkeel predict: batch inference
+├── export.py      deepkeel export: ONNX, verified against PyTorch
 ├── tracking/      local and Comet loggers (Lightning loggers)
 ├── launch/        several servers: ssh (torchrun), slurm (srun)
 ├── cli/           the deepkeel command
