@@ -1,8 +1,7 @@
 """Training memory estimate from the parameter count, precision, optimizer, and strategy.
 
 Model states (weights, gradients, optimizer state) are computed exactly from the model. Activations
-depend on batch and input size and are not estimated here; measure them with a short run
-(``system/max_memory_gb`` is logged during training).
+depend on batch and input size and are not estimated here; measure them with a short run.
 """
 
 from __future__ import annotations

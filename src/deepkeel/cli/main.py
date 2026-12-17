@@ -39,7 +39,7 @@ def _load(config: str, overrides: list[str] | None):
 def train(
     config: str = typer.Argument(..., help="Experiment YAML"),
     overrides: list[str] = OverridesArg,
-    launch: str | None = typer.Option(None, help="Hardware description YAML (ssh, slurm, local)"),
+    launch: str | None = typer.Option(None, help="Hardware description YAML for several machines (ssh or slurm)"),
     dry_run: bool = typer.Option(False, help="With a SLURM launch: print the job script instead of submitting"),
 ) -> None:
     """Train a model. Lightning starts one process per GPU automatically."""
@@ -144,8 +144,8 @@ def estimate_memory(config: str = typer.Argument(...), overrides: list[str] = Ov
                f"{cfg.trainer.devices * cfg.trainer.nodes} GPU(s)")
     for name, gb in estimate(cfg, total, trainable):
         typer.echo(f"  {name:<38} {gb:8.2f} GB")
-    typer.echo("Activations come on top and grow with batch size and input size; check "
-               "system/max_memory_gb after a short run.")
+    typer.echo("Activations come on top and grow with batch size and input size; measure them "
+               "with a short run.")
 
 
 @app.command()
